@@ -39,7 +39,7 @@ export function StartSequenceTrainer({ onPractice }: { onPractice: () => void })
     <section className="start-sequence" aria-labelledby="sequence-title">
       <div className="start-sequence__heading">
         <div>
-          <p className="eyebrow">RULE 26 / START SEQUENCE</p>
+          <p className="eyebrow">規則26 スタート信号</p>
           <h2 id="sequence-title">5分前から、何を見る？</h2>
         </div>
         <button type="button" className="button button--line" onClick={onPractice}>

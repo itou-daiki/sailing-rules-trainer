@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { QuizQuestion, SkillId } from '../data/content'
 import { getSignal } from '../data/content'
 import type { Confidence } from '../domain/learningEngine'
@@ -52,6 +52,15 @@ export function PracticeSession({
   const [finished, setFinished] = useState(false)
   const [shareStatus, setShareStatus] = useState('')
 
+  const heading = useRef<HTMLHeadingElement>(null)
+  const feedback = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const target = confidence && !finished ? feedback.current : heading.current
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView?.({ block: 'start' })
+  }, [questionIndex, confidence, finished])
+
   const question = questions[questionIndex]
   const observationTotal = questions.filter((item) => item.observation).length
   const independentMode = reasoningOrder === 'decide-first'
@@ -103,7 +112,7 @@ export function PracticeSession({
                 ? 'INDEPENDENT CASE COMPLETE'
                 : 'SESSION COMPLETE'}
         </p>
-        <h1 id="result-title">
+        <h1 ref={heading} tabIndex={-1} id="result-title">
           {diagnostic
             ? '現在地を確認しました'
             : shared
@@ -293,7 +302,7 @@ export function PracticeSession({
           <p className="eyebrow">{question.category === 'signal' ? 'SIGNAL' : 'SITUATION'}</p>
           <span>難度 {question.difficulty}</span>
         </div>
-        <h1 id="question-title" className={question.context ? 'has-context' : undefined}>
+        <h1 ref={heading} tabIndex={-1} id="question-title" className={question.context ? 'has-context' : undefined}>
           {question.prompt}
         </h1>
         {question.context ? (
@@ -362,7 +371,7 @@ export function PracticeSession({
         ) : null}
 
         {answered ? (
-          <div className={`feedback-sheet${isCorrect ? ' is-correct' : ' is-wrong'}`} aria-live="polite">
+          <div ref={feedback} tabIndex={-1} className={`feedback-sheet${isCorrect ? ' is-correct' : ' is-wrong'}`} aria-live="polite">
             <p className="feedback-sheet__status">{isCorrect ? '正解' : '判断を修正'}</p>
             {selectedFeedback ? (
               <div className="feedback-row feedback-row--diagnosis">
@@ -386,7 +395,7 @@ export function PracticeSession({
               <span>正式な用語</span>
               <p>{question.formal}</p>
             </div>
-            <button type="button" className="button button--ink" onClick={moveNext} autoFocus>
+            <button type="button" className="button button--ink" onClick={moveNext}>
               {questionIndex === questions.length - 1 ? '結果を見る' : '次の問題へ'}
             </button>
           </div>

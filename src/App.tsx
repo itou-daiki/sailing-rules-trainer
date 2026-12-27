@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { LearningPath } from './components/LearningPath'
-import { MastMark } from './components/MastMark'
 import { PracticeSession } from './components/PracticeSession'
 import { RuleLibrary } from './components/RuleLibrary'
 import { SignalLibrary } from './components/SignalLibrary'
@@ -114,6 +113,7 @@ export default function App() {
   const [page, setPage] = useState<Page>(pageFromHash)
   const [progress, setProgress] = useState<LearningProgress>(loadInitialProgress)
   const [boatClass, setBoatClass] = useState<BoatClass>(loadInitialBoatClass)
+  const [sessionId, setSessionId] = useState(0)
   const [sessionConfig, setSessionConfig] = useState<SessionConfig>(dailySession)
   const [sessionQuestions, setSessionQuestions] = useState<QuizQuestion[]>(() =>
     selectPracticeQuestions(quizQuestions, loadInitialProgress(), { size: 5 }),
@@ -145,6 +145,7 @@ export default function App() {
     const seed = config.fixedSeed ?? (retry
       ? `${Date.now()}`
       : `${new Date().toLocaleDateString('sv-SE')}:${config.label}`)
+    setSessionId((id) => id + 1)
     setSessionConfig(config)
     setSessionQuestions(
       config.shared && config.skills
@@ -233,49 +234,47 @@ export default function App() {
     navigate(sessionConfig.diagnostic ? 'learn' : 'home')
   }
 
+  const [saveFailed, setSaveFailed] = useState(false)
+  const updateProgress = (next: LearningProgress) => {
+    setProgress(next)
+    try {
+      setSaveFailed(!saveProgress(next, window.localStorage))
+    } catch {
+      setSaveFailed(true)
+    }
+  }
+
   const handleAnswer = (
     questionId: string,
     result: { isCorrect: boolean; confidence: Confidence; observationCorrect?: boolean },
   ) => {
-    setProgress((current) => {
-      const next = recordAnswer(current, questionId, result)
-      saveProgress(next, window.localStorage)
-      return next
-    })
+    updateProgress(recordAnswer(progress, questionId, result))
   }
 
   const handleSessionComplete = (correct: number, total: number, missedSkills: SkillId[]) => {
     if (!sessionConfig.diagnostic) return
-    setProgress((current) => {
-      const recommendedCourseId = missedSkills[0]
-        ? courseBySkill[missedSkills[0]]
-        : 'race-ready'
-      const next = completeDiagnostic(
-        current,
-        correct,
-        total,
-        new Date(),
-        recommendedCourseId,
-      )
-      saveProgress(next, window.localStorage)
-      return next
-    })
+    const recommendedCourseId = missedSkills[0] ? courseBySkill[missedSkills[0]] : 'race-ready'
+    updateProgress(completeDiagnostic(progress, correct, total, new Date(), recommendedCourseId))
   }
 
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#main-content">
+      <a className="skip-link" href="#main-content" onClick={(event) => {
+        event.preventDefault()
+        document.getElementById('main-content')?.focus()
+      }}>
         本文へ移動
       </a>
       {page !== 'practice' ? (
         <header className="site-header">
+          <a className="dit-lab" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）">
+            <img src={`${import.meta.env.BASE_URL}dit-lab.png`} alt="" />
+          </a>
           <button className="brand" type="button" onClick={() => navigate('home')}>
-            <MastMark compact />
             <span>
               <strong>セーリング・ルール練習帳</strong>
               <span className="brand__meta">
                 <small className="brand__edition">{RULESET.edition}</small>
-                <small className="brand__credit">Created by Dit-Lab.</small>
               </span>
             </span>
           </button>
@@ -296,7 +295,8 @@ export default function App() {
         </header>
       ) : null}
 
-      <main id="main-content" className={page === 'practice' ? 'main main--practice' : 'main'}>
+      <main id="main-content" tabIndex={-1} className={page === 'practice' ? 'main main--practice' : 'main'}>
+        {saveFailed && <p className="save-warning" role="status">端末に保存できません。学習記録はこの画面を閉じるまで有効です。</p>}
         {page === 'home' ? (
           <HomePage
             progress={progress}
@@ -349,7 +349,7 @@ export default function App() {
         {page === 'practice' ? (
           <PracticeSession
             boatClass={boatClass}
-            key={sessionQuestions.map((question) => question.id).join(':')}
+            key={sessionId}
             questions={sessionQuestions}
             sessionLabel={sessionConfig.label}
             diagnostic={sessionConfig.diagnostic}
@@ -435,21 +435,10 @@ function HomePage({
   return (
     <>
       <section className="hero">
-        <div className="hero__mast-column">
-          <MastMark />
-          <span>OBSERVE</span>
-          <span>DECIDE</span>
-          <span>EXPLAIN</span>
-        </div>
         <div className="hero__content">
-          <p className="eyebrow">5 MINUTE DECK WORK</p>
-          <h1>
-            海に出る前に、
-            <br />
-            <span className="hero__command">判断を速くする。</span>
-          </h1>
+          <h1>信号旗と艇の位置から判断する</h1>
           <p className="hero__lead">
-            信号旗と艇の位置を見て、自分で決める。答えた後に、理由と規則番号を確かめる。
+            解答後に、判断の根拠と規則番号を確認できます。
           </p>
           <div className="hero__actions">
             <button
@@ -457,7 +446,7 @@ function HomePage({
               className="button button--signal"
               onClick={hasDiagnostic ? onStart : onDiagnostic}
             >
-              {hasDiagnostic ? '今日の5問を始める' : `${skillDefinitions.length}問で現在地を測る`}
+              {hasDiagnostic ? '今日の5問を始める' : `初めての人向け・${skillDefinitions.length}問で現在地を測る`}
               <span aria-hidden="true">→</span>
             </button>
             <p>登録不要・記録はこの端末だけに保存</p>
@@ -467,7 +456,7 @@ function HomePage({
           </button>
         </div>
         <aside className="hero__status" aria-label="学習状況">
-          <p>TODAY'S LOG</p>
+          <p>学習状況</p>
           <dl>
             <div>
               <dt>今日の復習</dt>
@@ -488,13 +477,8 @@ function HomePage({
       <StartSequenceTrainer onPractice={onStartSequence} />
 
       <section className="team-invite" aria-labelledby="team-invite-title">
-        <div className="team-invite__index" aria-hidden="true">
-          <span>CLUB</span>
-          <strong>06</strong>
-          <small>MIN</small>
-        </div>
         <div className="team-invite__body">
-          <p className="eyebrow">FOR CAPTAIN / COACH / TEAM</p>
+          <p className="eyebrow">部活チャレンジ</p>
           <h2 id="team-invite-title">部活で、全員に同じ6問を配る</h2>
           <p>
             アカウントも順位表も不要。まず各自で答え、最後に「どこを見たか」を比べます。
@@ -512,8 +496,8 @@ function HomePage({
 
       <section className="home-route" aria-labelledby="route-title">
         <div className="section-heading">
-          <p className="eyebrow">TWO WAYS IN</p>
-          <h2 id="route-title">どちらから始めても、最後は状況判断へ</h2>
+          <p className="eyebrow">練習メニュー</p>
+          <h2 id="route-title">テーマを選んで練習する</h2>
         </div>
         <div className="route-grid">
           <button type="button" className="route-panel route-panel--course" onClick={() => onNavigate('learn')}>

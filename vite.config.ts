@@ -8,13 +8,13 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['app-icon.svg', 'app-icon-192.png', 'app-icon-512.png'],
+      includeAssets: ['dit-lab.png', 'app-icon.svg', 'app-icon-192.png', 'app-icon-512.png'],
       manifest: {
         name: 'セーリング・ルール練習帳',
         short_name: 'ルール練習帳',
         description: 'レース信号旗、セーリング競技規則、マーク回航を状況問題で学ぶ練習帳',
         theme_color: '#0b2942',
-        background_color: '#eef3f2',
+        background_color: '#ffffff',
         display: 'standalone',
         start_url: '/sailing-rules-trainer/',
         scope: '/sailing-rules-trainer/',

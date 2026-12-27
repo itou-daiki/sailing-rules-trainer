@@ -51,6 +51,7 @@ export function PracticeSession({
   const [missedSkills, setMissedSkills] = useState<SkillId[]>([])
   const [finished, setFinished] = useState(false)
   const [shareStatus, setShareStatus] = useState('')
+  const [manualResult, setManualResult] = useState('')
 
   const heading = useRef<HTMLHeadingElement>(null)
   const feedback = useRef<HTMLDivElement>(null)
@@ -76,6 +77,7 @@ export function PracticeSession({
   }
 
   const shareResult = async () => {
+    setManualResult('')
     const observationText = observationTotal > 0
       ? `／${independentMode ? '根拠' : '見る力'} ${observationCorrectCount}/${observationTotal}`
       : ''
@@ -89,8 +91,13 @@ export function PracticeSession({
         await navigator.clipboard.writeText(`${resultText}\n${url}`)
         setShareStatus('結果とURLをコピーしました')
       }
-    } catch {
-      setShareStatus('共有はキャンセルされました')
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        setShareStatus('共有を取り消しました。')
+      } else {
+        setShareStatus('自動で共有できません。下の結果を選択してコピーできます。')
+        setManualResult(`${resultText}\n${url}`)
+      }
     }
   }
 
@@ -182,7 +189,9 @@ export function PracticeSession({
           </button>
         </div>
         <p className="share-status" aria-live="polite">{shareStatus}</p>
-        <div className="practice-credit">Created by Dit-Lab.</div>
+        {manualResult && <textarea readOnly aria-label="結果とリンク" rows={3}
+          style={{ width: '100%' }} value={manualResult} onFocus={event => event.currentTarget.select()} />}
+        <div className="practice-credit">Created by Dit-Lab,(Daiki ITO)</div>
       </section>
     )
   }
@@ -401,7 +410,7 @@ export function PracticeSession({
           </div>
         ) : null}
       </div>
-      <div className="practice-credit">Created by Dit-Lab.</div>
+      <div className="practice-credit">Created by Dit-Lab,(Daiki ITO)</div>
     </section>
   )
 }

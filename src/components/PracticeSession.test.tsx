@@ -75,7 +75,7 @@ describe('PracticeSession', () => {
       />,
     )
 
-    expect(screen.getByText('Created by Dit-Lab.')).toBeInTheDocument()
+    expect(screen.getByText('Created by Dit-Lab,(Daiki ITO)')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /個別リコール/ }))
     fireEvent.click(screen.getByRole('button', { name: /自信あり/ }))
@@ -157,4 +157,19 @@ describe('PracticeSession', () => {
     expect(screen.getByRole('heading', { name: '中級ケースの結果' })).toBeInTheDocument()
     expect(screen.getByText('根拠')).toBeInTheDocument()
   })
+})
+
+it('共有とクリップボードが使えなくても結果を自分でコピーできる', async () => {
+  vi.stubGlobal('navigator', { share: vi.fn().mockRejectedValue(new Error('disabled')) })
+  try {
+    render(<PracticeSession boatClass="420" questions={[question]} onAnswer={vi.fn()} onFinish={vi.fn()} onRetry={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /個別リコール/ }))
+    fireEvent.click(screen.getByRole('button', { name: /自信あり/ }))
+    fireEvent.click(screen.getByRole('button', { name: '結果を見る' }))
+    fireEvent.click(screen.getByRole('button', { name: '結果を共有' }))
+    const field = await screen.findByRole('textbox', { name: '結果とリンク' })
+    expect((field as HTMLTextAreaElement).value).toContain('/1問正解')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

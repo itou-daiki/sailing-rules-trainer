@@ -1,7 +1,9 @@
+import { FlagSound } from './SoundExample'
 import { useEffect, useRef, useState } from 'react'
 import type { QuizQuestion, SkillId } from '../data/content'
 import { getSignal } from '../data/content'
-import type { Confidence } from '../domain/learningEngine'
+import { compareWith } from '../domain/practicePairs'
+import { arrangeChoices, type Confidence } from '../domain/learningEngine'
 import type { BoatClass } from '../domain/boatClass'
 import { FlagArtwork } from './FlagArtwork'
 import { ScenarioBoard } from './ScenarioBoard'
@@ -20,7 +22,16 @@ interface PracticeSessionProps {
   ) => void
   onComplete?: (correct: number, total: number, missedSkills: SkillId[]) => void
   onFinish: () => void
+  retryLabel?: string
   onRetry: () => void
+}
+
+function QuestionFlag({ question }: { question: QuizQuestion }) {
+  const signal = question.flagId ? getSignal(question.flagId) : undefined
+  if (!signal) return null
+  const numeral = question.id === 'q-ap-numeral-delay' ? 3 : undefined
+  return <FlagArtwork kind={signal.artwork} numeral={numeral}
+    label={numeral ? '回答旗と数字旗' + numeral : signal.name} />
 }
 
 const confidenceOptions: Array<{ id: Confidence; label: string; note: string }> = [
@@ -29,7 +40,31 @@ const confidenceOptions: Array<{ id: Confidence; label: string; note: string }> 
   { id: 'guess', label: '推測', note: '根拠はまだない' },
 ]
 
-export function PracticeSession({
+type Review = (items: QuizQuestion[], title: string) => void
+
+// Keep the original score, team code and open discussion in place during a short retry.
+export function PracticeSession(props: PracticeSessionProps) {
+  const [retry, setRetry] = useState<{ items: QuizQuestion[]; title: string; key: number } | null>(null)
+  const origin = useRef<HTMLElement | null>(null)
+  const review: Review = (items, title) => {
+    if (!retry) origin.current = document.querySelector('.answer-review details[open] summary') ?? document.querySelector('.answer-review > button')
+    const key = (retry?.key ?? 0) + 1
+    setRetry({ items: arrangeChoices(items, String(Date.now())), title, key })
+  }
+  const back = () => {
+    setRetry(null)
+    requestAnimationFrame(() => origin.current?.focus())
+  }
+  return <>
+    <div hidden={!!retry}><Round {...props} onReview={review} /></div>
+    {retry && <Round key={retry.key} boatClass={props.boatClass} questions={retry.items}
+      sessionLabel={retry.title} reasoningOrder="decide-first"
+      onAnswer={props.onAnswer} onFinish={back} retryLabel="もう一度解く"
+      onRetry={() => review(retry.items, retry.title)} />}
+  </>
+}
+
+function Round({
   boatClass,
   questions,
   sessionLabel = '今日の5問',
@@ -41,7 +76,9 @@ export function PracticeSession({
   onComplete,
   onFinish,
   onRetry,
-}: PracticeSessionProps) {
+  retryLabel,
+  onReview,
+}: PracticeSessionProps & { onReview?: Review }) {
   const [questionIndex, setQuestionIndex] = useState(0)
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
   const [confidence, setConfidence] = useState<Confidence | null>(null)
@@ -73,6 +110,7 @@ export function PracticeSession({
   const question = questions[questionIndex]
   const observationTotal = questions.filter((item) => item.observation).length
   const independentMode = reasoningOrder === 'decide-first'
+  const intermediate = independentMode && !retryLabel
   if (!question) {
     return (
       <section className="empty-state">
@@ -110,31 +148,34 @@ export function PracticeSession({
   }
 
   if (finished) {
+    const revisit = answers.filter(({ item, choice, observed, certainty }) =>
+      choice !== item.correctIndex || (item.observation && observed !== item.observation.correctIndex) || certainty === 'guess',
+    ).map(answer => answer.item)
     const percentage = Math.round((correctCount / questions.length) * 100)
     const independentTarget = Math.ceil(questions.length * 0.8)
     const intermediateReached =
-      independentMode &&
+      intermediate &&
       correctCount >= independentTarget &&
       observationCorrectCount >= Math.ceil(observationTotal * 0.8)
     return (
-      <section className="session-result" aria-labelledby="result-title">
+      <section className="session-result" aria-labelledby={onReview ? 'result-title' : 'repeat-title'}>
         <p className="eyebrow">
           {diagnostic
             ? 'DECK CHECK COMPLETE'
             : shared
               ? 'CLUB CHALLENGE COMPLETE'
-              : independentMode
+              : intermediate
                 ? 'INDEPENDENT CASE COMPLETE'
                 : 'SESSION COMPLETE'}
         </p>
-        <h1 ref={heading} tabIndex={-1} id="result-title">
+        <h1 ref={heading} tabIndex={-1} id={onReview ? 'result-title' : 'repeat-title'}>
           {diagnostic
             ? '現在地を確認しました'
             : shared
               ? '一人で考える時間は、ここまで'
-              : independentMode
+              : intermediate
                 ? '中級ケースの結果'
-                : '今日の練習、おつかれさま'}
+                : retryLabel ? sessionLabel + 'の結果' : '今日の練習、おつかれさま'}
         </h1>
         <div className="result-score">
           <strong>{correctCount}</strong>
@@ -159,12 +200,16 @@ export function PracticeSession({
             ? '点数を比べる前に、答えが分かれた問題を1つ選んでください。'
             : diagnostic
             ? '結果に合わせて、最初に取り組むコースを選びました。'
-            : independentMode
+            : intermediate && observationTotal === 5 && questions.length === 5
               ? intermediateReached
-                ? '結論と根拠がともに4/5以上です。規則判断の中級目標を達成しました。'
+                ? answers.some(a => a.certainty === 'guess')
+                  ? '結論と根拠はともに4/5以上。推測した問題を、理由を説明しながら解き直しましょう。'
+                  : '結論と根拠がともに4/5以上です。規則判断の中級目標を達成しました。'
                 : correctCount < independentTarget
                   ? 'まず結論が分かれたケースを、基本コースの図と見比べてください。目標は結論4/5・根拠4/5です。'
                   : '結論は届いています。次は、タック・重なり・ゾーンのどれを根拠にしたかを言葉にしてください。目標は結論4/5・根拠4/5です。'
+            : revisit.length > 0 && percentage === 100 && observationCorrectCount === observationTotal
+              ? '結論は全問正解。推測した場面で、判断の決め手をもう一度確かめましょう。'
             : observationTotal > 0 && observationCorrectCount < observationTotal
               ? '見落とした判断材料を記録し、次回の問題順へ反映しました。'
             : percentage === 100
@@ -185,9 +230,13 @@ export function PracticeSession({
         ) : null}
         <section className="answer-review" aria-label="問題ごとの振り返り">
           <h2>答えと理由を見直す</h2>
+          {onReview && revisit.length > 0 && <button type="button" className="button button--ink"
+            onClick={() => onReview(revisit, '誤答・推測の復習')}>
+            誤答・根拠の誤り・推測を解き直す（{revisit.length}問）
+          </button>}
           {answers.map(({ item, choice, observed, certainty }, index) => {
             const evidence = item.observation
-            const artwork = item.flagId ? getSignal(item.flagId) : undefined
+            const related = onReview ? compareWith(item) : []
             const label = confidenceOptions.find(option => option.id === certainty)?.label
             return (
               <details key={item.id}>
@@ -197,8 +246,10 @@ export function PracticeSession({
                   {certainty === 'guess' && '（推測）'}
                 </summary>
                 <strong>{item.prompt}</strong>
-                {artwork && <FlagArtwork kind={artwork.artwork} label={artwork.name} />}
-                {item.diagram && <ScenarioBoard boatClass={boatClass} diagram={item.diagram} />}
+                <QuestionFlag question={item} />
+                {item.flagId && <FlagSound id={item.flagId} />}
+                {item.diagram && <ScenarioBoard boatClass={boatClass} diagram={item.diagram} earlier={item.earlier} />}
+                {item.context && <p>{item.context}</p>}
                 <p>あなたの答え {item.choices[choice]}（{label}）</p>
                 {choice !== item.correctIndex && <p>正解 {item.choices[item.correctIndex]}</p>}
                 {evidence && observed !== null && (
@@ -208,8 +259,18 @@ export function PracticeSession({
                     <p>{evidence.feedback[observed]}</p>
                   </>
                 )}
+                {item.choiceFeedback && <p>{item.choiceFeedback[choice]}</p>}
                 <p><strong>{item.conclusion}</strong></p>
+                <ul>{item.points.map(point => <li key={point}>{point}</li>)}</ul>
                 <p>{item.formal}</p>
+                {onReview && <div className="review-actions">
+                  <button type="button" className="button button--line" onClick={() => onReview([item], '第' + (index + 1) + '問の復習')}>
+                    この1問を解き直す
+                  </button>
+                  {!!related.length && <button type="button" className="button button--ink" onClick={() => onReview(related, '別の場面で判断')}>
+                    別の場面で試す（{related.length}問）
+                  </button>}
+                </div>}
               </details>
             )
           })}
@@ -217,14 +278,14 @@ export function PracticeSession({
         <div className="button-row">
           {!diagnostic ? (
             <button type="button" className="button button--ink" onClick={onRetry}>
-              {shared ? '同じ6問を解き直す' : '別の問題に挑戦'}
+              {retryLabel ?? (shared ? '同じ6問を解き直す' : '別の問題に挑戦')}
             </button>
           ) : null}
           <button type="button" className="button button--line" onClick={shareResult}>
             結果を共有
           </button>
           <button type="button" className="button button--line" onClick={onFinish}>
-            {diagnostic ? 'おすすめを見る' : shared ? 'チャレンジ画面へ戻る' : 'ホームへ戻る'}
+            {!onReview ? '元の結果に戻る' : diagnostic ? 'おすすめを見る' : shared ? 'チャレンジ画面へ戻る' : 'ホームへ戻る'}
           </button>
         </div>
         <p className="share-status" aria-live="polite">{shareStatus}</p>
@@ -237,7 +298,6 @@ export function PracticeSession({
 
   const answered = confidence !== null
   const isCorrect = selectedIndex === question.correctIndex
-  const flag = question.flagId ? getSignal(question.flagId) : undefined
   const observation = question.observation
   const decideFirst = independentMode && Boolean(observation)
 
@@ -282,6 +342,7 @@ export function PracticeSession({
 
   const selectedFeedback =
     selectedIndex === null ? undefined : question.choiceFeedback?.[selectedIndex]
+  const revealEvidence = observationIndex !== null && (!decideFirst || answered)
   const observationStep = observation ? (
     <section className={`observation-check${observationIndex !== null ? ' is-resolved' : ''}`} aria-labelledby="observation-title">
       <header>
@@ -293,8 +354,8 @@ export function PracticeSession({
       <div role="group" aria-label="判断材料の選択肢">
         {observation.choices.map((choice, choiceIndex) => {
           const selected = observationIndex === choiceIndex
-          const correct = observationIndex !== null && choiceIndex === observation.correctIndex
-          const wrong = selected && choiceIndex !== observation.correctIndex
+          const correct = revealEvidence && choiceIndex === observation.correctIndex
+          const wrong = revealEvidence && selected && choiceIndex !== observation.correctIndex
           return (
             <button
               type="button"
@@ -310,7 +371,7 @@ export function PracticeSession({
           )
         })}
       </div>
-      {observationIndex !== null ? (
+      {revealEvidence ? (
         <div className={`observation-check__feedback${observationIndex === observation.correctIndex ? ' is-correct' : ' is-wrong'}`} aria-live="polite">
           <strong>{observationIndex === observation.correctIndex ? '判断材料を見抜けた' : '見る場所を修正'}</strong>
           <p>{observation.feedback[observationIndex]}</p>
@@ -323,7 +384,7 @@ export function PracticeSession({
     <section className="practice-session" aria-labelledby="question-title">
       <header className="session-header">
         <button type="button" className="text-button" onClick={onFinish}>
-          練習を閉じる
+          {onReview ? '練習を閉じる' : '元の結果に戻る'}
         </button>
         <div>
           <p className="session-label">{sessionLabel}</p>
@@ -353,13 +414,13 @@ export function PracticeSession({
           {question.prompt}
         </h1>
         {question.context ? (
-          <aside className="question-context" role="note" aria-label="ことばの補足">
-            <span>ことばの補足</span>
+          <aside className="question-context" role="note" aria-labelledby="context-title">
+            <span id="context-title">{question.earlier ? 'この場面の条件' : 'ことばの補足'}</span>
             <p>{question.context}</p>
           </aside>
         ) : null}
-        {flag ? <FlagArtwork kind={flag.artwork} label={flag.name} /> : null}
-        {question.diagram ? <ScenarioBoard boatClass={boatClass} diagram={question.diagram} /> : null}
+        <QuestionFlag question={question} />
+        {question.diagram ? <ScenarioBoard boatClass={boatClass} key={question.id} diagram={question.diagram} earlier={question.earlier} /> : null}
 
         {observation && !decideFirst ? observationStep : null}
 
@@ -419,7 +480,11 @@ export function PracticeSession({
 
         {answered ? (
           <div ref={feedback} tabIndex={-1} className={`feedback-sheet${isCorrect ? ' is-correct' : ' is-wrong'}`} aria-live="polite">
-            <p className="feedback-sheet__status">{isCorrect ? '正解' : '判断を修正'}</p>
+            <p className="feedback-sheet__status">{!isCorrect ? '判断を修正' : observation && observationIndex !== observation.correctIndex ? '結論は正解・根拠を見直そう' : '正解'}</p>
+            {observation && observationIndex !== observation.correctIndex && <div className="feedback-row">
+              <span>判断材料</span><p>{observation.choices[observation.correctIndex]}</p>
+            </div>}
+            {question.flagId && <FlagSound id={question.flagId} />}
             {selectedFeedback ? (
               <div className="feedback-row feedback-row--diagnosis">
                 <span>選び方</span>

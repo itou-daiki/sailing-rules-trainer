@@ -1,3 +1,5 @@
+import { decisionCases, zoneScene } from './decisionCases'
+
 export type FlagArtworkKind =
   | 'ap'
   | 'ap-h'
@@ -74,7 +76,6 @@ export interface BoatPosition {
 export interface ScenarioDiagram {
   windDirection: 'north' | 'south' | 'east' | 'west'
   boats: BoatPosition[]
-  overlap?: boolean
   mark?: { x: number; y: number; zone?: boolean }
   obstruction?: { x: number; y: number; width: number; height: number; label: string }
   path?: { boat: 'A' | 'B'; d: string }
@@ -114,6 +115,7 @@ export interface QuizQuestion {
   difficulty: 1 | 2 | 3
   prompt: string
   context?: string
+  reviewTitle?: string
   choices: string[]
   correctIndex: number
   conclusion: string
@@ -123,6 +125,7 @@ export interface QuizQuestion {
   observation?: ObservationCheck
   flagId?: string
   diagram?: ScenarioDiagram
+  earlier?: { title: string; diagram: ScenarioDiagram }
 }
 
 export const skillDefinitions: SkillDefinition[] = [
@@ -185,13 +188,13 @@ export const skillDefinitions: SkillDefinition[] = [
 export const RULESET = {
   edition: 'RRS 2025–2028',
   currentThrough: 'JSAF正誤表-5（2026年5月30日）',
-  checkedAt: '2026年8月24日',
-  officialUrl: 'https://www.sailing.org/racingrules/',
-  jsafUrl: 'https://www.jsaf.or.jp/hp/about/committee/rule/rule-reg',
+  checkedAt: '2026年12月29日',
+  officialUrl: 'https://www.sailing.org/document/2025-2028-rrs-with-changes-and-corrections/',
+  jsafUrl: 'https://www.jsaf.or.jp/racing-rules/rule-reg/',
 } as const
 
-// Source: World Sailing, RRS 2025–2028 “Race Signals”, checked 2026-08-24.
-// https://media.sailing.org/sailing/wp-content/uploads/2025/07/29083752/2025-2028-RRS-with-Changes-and-Corrections.pdf
+// Source: World Sailing, RRS 2025–2028 “Race Signals”, checked 2026-12-29.
+// https://www.sailing.org/wp-content/uploads/2026/04/2025-2028-RRS-with-Changes-and-Corrections.pdf
 export const raceSignals: RaceSignal[] = [
   {
     id: 'ap',
@@ -259,8 +262,8 @@ export const raceSignals: RaceSignal[] = [
     artwork: 'i',
     stage: 'スタート前',
     summary: 'ラウンド・アン・エンド規則を適用する。',
-    sailorAction: '早くラインを越えたら、延長線の外側を回って戻る。',
-    detail: 'スタート前1分間のライン越えに関する規則。戻り方まで覚える。',
+    sailorAction: '最後の1分にラインか延長線のコース側へ艇体が出たら、延長線を横切って戻る。',
+    detail: 'スタートする前に艇体全部をスタート前の側に戻す。Z旗と一緒なら両方の規則が適用される。',
     reference: '規則30.1',
   },
   {
@@ -269,9 +272,9 @@ export const raceSignals: RaceSignal[] = [
     name: 'Z旗',
     artwork: 'z',
     stage: 'スタート前',
-    summary: 'スタート前1分間、三角形に入ると20%得点ペナルティー。',
+    summary: '最後の1分に艇体が三角形に入り識別されると、原則20%の得点ペナルティー。',
     sailorAction: '残り1分は、スタート両端と第1マークでできる三角形の外にいる。',
-    detail: '違反艇には審問なしで20%得点ペナルティーが課される。U旗や黒旗の「失格」と区別する。',
+    detail: '再スタート・再レースでも残る。スタート信号前の延期・中止なら課されない。I旗と併用する場合もある。',
     reference: '規則30.2 Z旗規則',
   },
   {
@@ -282,7 +285,7 @@ export const raceSignals: RaceSignal[] = [
     stage: 'スタート前',
     summary: 'スタート前1分間、スタート・マークと第1マークでできる三角形に入らない。',
     sailorAction: '残り1分は三角形の外で待つ。',
-    detail: '違反してスタートした艇は、原則としてそのレースを失格。一般リコールや中止時の扱いは黒旗と異なる。',
+    detail: '艇体の一部でも入って識別されると失格。再スタート・再レースには持ち越さない。',
     reference: '規則30.3',
   },
   {
@@ -291,9 +294,9 @@ export const raceSignals: RaceSignal[] = [
     name: '黒旗',
     artwork: 'black',
     stage: 'スタート前',
-    summary: '最も厳しいスタート・ペナルティを適用する。',
+    summary: '最後の1分に艇体が三角形に入り識別されると、原則として再スタートでも失格。',
     sailorAction: '残り1分は三角形へ入らない。',
-    detail: '違反艇は識別され、その後に一般リコールや中止となっても厳しい制限を受ける。',
+    detail: 'スタート信号前の延期・中止は対象外。ゼネラル・リコールや信号後の中止では次の予告前に掲示番号を確認し、該当艇は同じレースに再出走しない。',
     reference: '規則30.4',
   },
   {
@@ -303,7 +306,7 @@ export const raceSignals: RaceSignal[] = [
     artwork: 'x',
     stage: 'スタート',
     summary: '個別リコール。',
-    sailorAction: '自艇が早かった可能性を判断し、スタートし直す。',
+    sailorAction: '自艇が対象か確認し、対象なら戻って正しくスタートする。',
     detail: '音響信号とともに掲揚される。旗が下りるまで待つ、という意味ではない。',
     reference: '規則29.1',
   },
@@ -314,7 +317,7 @@ export const raceSignals: RaceSignal[] = [
     artwork: 'first-sub',
     stage: 'スタート',
     summary: 'ゼネラル・リコール。',
-    sailorAction: '全艇でスタートをやり直す。新しい予告信号を待つ。',
+    sailorAction: '対象クラスは新しい予告を待つ。黒旗で失格になった艇は再出走しない。',
     detail: '降下後、通常は1分で次の予告信号。X旗の個別リコールと区別する。',
     reference: '規則29.2',
   },
@@ -447,7 +450,7 @@ export const raceSignals: RaceSignal[] = [
     stage: '安全',
     summary: '個人用浮揚用具を着用する。',
     sailorAction: 'ただちにPFDを正しく着用する。',
-    detail: 'ウェットスーツやドライスーツだけでは個人用浮揚用具とみなされない。',
+    detail: '海上で予告以前または同時に1声と掲揚するとそのレース中、陸上で1声と掲揚するとその日海上にいる間に適用。クラス規則・レース公示・帆走指示書による適用も確認。',
     reference: '規則40',
   },
   {
@@ -457,7 +460,7 @@ export const raceSignals: RaceSignal[] = [
     artwork: 'v',
     stage: '安全',
     summary: '安全に関する指示のため、通信チャンネルを聴取する。',
-    sailorAction: '指定された無線・通信チャンネルを確認する。',
+    sailorAction: '可能なら委員会の通信チャンネルを聴き、捜索・救助の指示を確認する。',
     detail: '荒天や事故対応など、安全指示を受けるための信号。',
     reference: '規則37',
   },
@@ -478,7 +481,7 @@ export const raceSignals: RaceSignal[] = [
     name: '青旗',
     artwork: 'blue',
     stage: 'レース中',
-    summary: 'レース委員会艇がフィニッシュ位置にいる。',
+    summary: '青旗を掲げたポールがフィニッシュ・ラインの一端。',
     sailorAction: 'もう一方の端と結んで、フィニッシュ・ラインを読む。',
     detail: 'スタートのオレンジ旗と対で覚えると見分けやすい。',
     reference: 'レース信号：その他の信号',
@@ -581,8 +584,8 @@ export const coreRules: CoreRule[] = [
     id: 'r13',
     number: '13',
     title: 'タッキング中',
-    takeaway: 'タックを始めた艇は、新しい向きで走れる状態になるまで他艇を避ける。',
-    example: 'バウが風を横切っている途中は、タック前に優先だった艇でも避ける側になる。',
+    takeaway: '風位を越えてから新しいタックのクローズホールドになるまで他艇を避ける。',
+    example: '風位を越えた直後は、タック前に優先だった艇でも避ける側になる。',
     lookFor: ['バウが風位を越えたか', '新しいタックのクローズホールドになったか'],
     caution: 'タック前に優先でも、タッキング中は避ける側になる。',
   },
@@ -656,7 +659,7 @@ export const coreRules: CoreRule[] = [
     takeaway: '障害物で重なって通るとき、外側艇は可能なら内側艇へ通過する場所を残す。',
     example: '2艇が防波堤沿いで重なったら、外側艇は内側艇を壁との間へ挟まない。',
     lookFor: ['それが障害物か', '艇が重なっているか', 'どちらが内側・外側か'],
-    caution: '長く続く障害物では規則19を使う。マークだからと、いつも規則18にしない。',
+    caution: '規則18が適用され、その障害物がマークか両艇と重なる別の艇なら規則19の対象外。連続した障害物なら規則19を使う。',
   },
   {
     id: 'r20',
@@ -671,7 +674,7 @@ export const coreRules: CoreRule[] = [
     id: 'r21',
     number: '21',
     title: '戻る艇・回転中の艇',
-    takeaway: 'スタートへ戻る艇、ペナルティー回転中の艇、帆を逆に張って後進する艇は他艇を避ける。',
+    takeaway: '信号後にスタートへ戻る艇、ペナルティー中の艇、帆を逆に張って後進・風上へ横移動する艇は、その動作をしていない艇を避ける。',
     example: 'OCSで戻る艇は、これからスタートする艇の列を横切って邪魔しない。',
     lookFor: ['スタート前の側へ戻っているか', '回転中または後進中か'],
     caution: '普段なら航路権艇でも、この特別な動作中は避ける側になる。',
@@ -753,9 +756,9 @@ export const coreRules: CoreRule[] = [
     number: '44',
     title: '違反時のペナルティー',
     takeaway: 'Part 2違反は2回転、規則31違反は1回転が基本。早く十分離れて行う。',
-    example: 'マークへ触れたら他艇から離れ、すみやかにタック1回とジャイブ1回を含む1回転を行う。',
+    example: 'マーク接触だけなら他艇から離れ、すみやかにタック1回とジャイブ1回を含む1回転を行う。',
     lookFor: ['どの規則に違反したか', '他艇から十分離れたか', '重大な損傷や大きな有利がないか'],
-    caution: '負傷・重大な損傷や大きな有利を得た場合、回転だけでは足りずリタイアが必要。大会文書による変更も見る。',
+    caution: '負傷・重大な損傷を生じさせた場合や、ペナルティー後も大きな有利が残る場合、回転だけでは足りずリタイアが必要。大会文書による変更も見る。',
   },
   {
     id: 'r60',
@@ -829,20 +832,20 @@ export const quizQuestions: QuizQuestion[] = [
   signalQuestion(
     'q-x-recall',
     'x',
-    'スタート直後、この旗と音響信号。自艇はライン付近でした。どうする？',
+    'スタート直後、この旗と1声。自艇はライン付近でした。どうする？',
     ['全艇で待機する', '自艇が早かったか判断し、必要なら戻る', 'そのまま第1マークへ向かう'],
     1,
-    '個別リコールです。自艇が対象かを判断し、スタートし直します。',
+    'X旗だけではどの艇が対象か分かりません。自艇の信号時の艇体の位置と、I旗なら最後の1分の動きも確認。該当すれば戻って正しくスタートします。',
     ['X旗は「個別」', '第一代表旗の「全艇やり直し」と区別する'],
     '規則29.1 個別リコール',
   ),
   signalQuestion(
     'q-first-sub',
     'first-sub',
-    'この旗がスタート直後に掲揚されました。次の行動は？',
+    '準備はP旗。スタート直後にこの旗と2声。対象クラスの次の行動は？',
     ['全艇でスタートをやり直す', '早かった艇だけ戻る', '直ちに帰港する'],
     0,
-    'ゼネラル・リコールです。全艇がスタートをやり直します。',
+    'ゼネラル・リコールです。対象クラスがスタートをやり直します。第一代表旗の降下と1声から1分後に新しい予告です。',
     ['三角形の第一代表旗を見分ける', '降下後、通常は1分で次の予告信号'],
     '規則29.2 ゼネラル・リコール',
   ),
@@ -859,7 +862,7 @@ export const quizQuestions: QuizQuestion[] = [
   signalQuestion(
     'q-s-course',
     's',
-    'この旗がコース上で掲揚されています。何が変わる？',
+    'コース上でこの旗と2声。何が変わる？',
     ['フィニッシュ位置', '次のマークの方位だけ', 'スタート時刻'],
     0,
     'コース短縮です。掲揚場所に応じたラインでフィニッシュします。',
@@ -879,17 +882,17 @@ export const quizQuestions: QuizQuestion[] = [
   signalQuestion(
     'q-y-pfd',
     'y',
-    'この旗が掲揚されました。最優先の行動は？',
+    '陸上でこの旗と1声。今日、出艇前に何をする？',
     ['PFDを正しく着用する', '艇を曳航する', 'レース委員会艇について行く'],
     0,
-    '個人用浮揚用具（PFD）を着用します。',
+    '陸上でY旗と1声。その日、海上では個人用浮揚用具（PFD）を着用します。',
     ['赤黄の斜め縞がY旗', '安全に直結する信号なので即時に行動'],
     '規則40 個人用浮揚用具',
   ),
   signalQuestion(
     'q-v-radio',
     'v',
-    'この旗が掲揚されました。何を確認する？',
+    'この旗が長音1声とともに揚がりました。何を確認する？',
     ['安全指示の通信チャンネル', 'スタート順位', '次のレースのクラス旗'],
     0,
     '安全に関する指示を受けるため、指定チャンネルを聴取します。',
@@ -932,7 +935,7 @@ export const quizQuestions: QuizQuestion[] = [
   signalQuestion(
     'q-z-penalty',
     'z',
-    'Z旗の残り1分で、艇体がスタート両端と第1マークの三角形に入りました。基本のペナルティーは？',
+    'Z旗の残り1分で、艇体がスタート両端と第1マークの三角形に入り識別されました。予定どおりスタート。基本のペナルティーは？',
     ['20%得点ペナルティー', '必ず失格', '警告だけ'],
     0,
     'Z旗規則では、審問なしに20%得点ペナルティーが課されます。',
@@ -1112,11 +1115,10 @@ export const quizQuestions: QuizQuestion[] = [
       ],
     },
     diagram: {
-      windDirection: 'north',
-      overlap: true,
+      windDirection: 'east',
       boats: [
-        { id: 'A', label: '風上', x: 44, y: 36, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '風下', x: 60, y: 56, heading: 0, tack: 'starboard' },
+        { id: 'A', label: '風上', x: 64, y: 48, heading: 0, tack: 'starboard' },
+        { id: 'B', label: '風下', x: 36, y: 52, heading: 0, tack: 'starboard' },
       ],
     },
   },
@@ -1142,7 +1144,7 @@ export const quizQuestions: QuizQuestion[] = [
       ],
     },
     diagram: {
-      windDirection: 'north',
+      windDirection: 'east',
       boats: [
         { id: 'A', label: '後ろ', x: 48, y: 70, heading: 0, tack: 'starboard' },
         { id: 'B', label: '前', x: 48, y: 30, heading: 0, tack: 'starboard' },
@@ -1176,7 +1178,7 @@ export const quizQuestions: QuizQuestion[] = [
         { id: 'A', label: 'タック中', x: 42, y: 50, heading: 12, tack: 'port' },
         { id: 'B', label: '直進', x: 68, y: 50, heading: -35, tack: 'starboard' },
       ],
-      path: { boat: 'A', d: 'M 26 70 Q 42 54 42 31' },
+      path: { boat: 'A', d: 'M 54 80 Q 39 63 42 50' },
     },
   },
   {
@@ -1203,8 +1205,8 @@ export const quizQuestions: QuizQuestion[] = [
     diagram: {
       windDirection: 'north',
       boats: [
-        { id: 'A', label: '航路権', x: 44, y: 56, heading: 28, tack: 'starboard' },
-        { id: 'B', label: '避けていない', x: 63, y: 45, heading: -48, tack: 'port' },
+        { id: 'A', label: '航路権', x: 70, y: 63, heading: -42, tack: 'starboard' },
+        { id: 'B', label: '避けていない', x: 30, y: 63, heading: 42, tack: 'port' },
       ],
     },
   },
@@ -1230,10 +1232,9 @@ export const quizQuestions: QuizQuestion[] = [
       ],
     },
     diagram: {
-      windDirection: 'north',
-      overlap: true,
+      windDirection: 'east',
       boats: [
-        { id: 'A', label: '航路権を得た', x: 48, y: 56, heading: -6, tack: 'starboard' },
+        { id: 'A', label: '航路権を得た', x: 43, y: 56, heading: 0, tack: 'starboard' },
         { id: 'B', label: '避ける艇', x: 63, y: 46, heading: 0, tack: 'starboard' },
       ],
     },
@@ -1260,12 +1261,12 @@ export const quizQuestions: QuizQuestion[] = [
       ],
     },
     diagram: {
-      windDirection: 'north',
+      windDirection: 'east',
       boats: [
         { id: 'A', label: '進路変更', x: 40, y: 55, heading: -8, tack: 'starboard' },
         { id: 'B', label: '避ける艇', x: 64, y: 50, heading: 0, tack: 'starboard' },
       ],
-      path: { boat: 'A', d: 'M 39 75 Q 40 54 58 36' },
+      path: { boat: 'A', d: 'M 58 81 Q 42 70 40 55' },
     },
   },
   {
@@ -1273,10 +1274,10 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'rule-limitations',
     difficulty: 3,
-    prompt: 'B艇がクリア・アスターンから2艇身以内でA艇の風下に重なりました。重なりが続く間、B艇への主な制限は？',
+    prompt: 'スタート信号後、同じタックでB艇が後ろから自艇の2艇身以内でA艇の風下に重なりました。この距離と関係が続く間、B艇への主な制限は？',
     choices: ['プロパー・コースより風上を帆走しない', '必ずA艇の後ろへ戻る', 'タックしてはいけない'],
     correctIndex: 0,
-    conclusion: '条件が続く間、風下のB艇はプロパー・コースより風上を帆走しません。',
+    conclusion: '条件が続く間、B艇はプロパー・コースより風上を帆走しません。そうすることですぐA艇の後ろへ抜ける場合は例外です。',
     points: ['後ろから重なったか', '2艇身以内か', '同じタックで重なりが続くか'],
     formal: '規則17 同一タックでのプロパー・コース',
     observation: {
@@ -1290,22 +1291,21 @@ export const quizQuestions: QuizQuestion[] = [
       ],
     },
     diagram: {
-      windDirection: 'north',
-      overlap: true,
+      windDirection: 'east',
       boats: [
-        { id: 'A', label: '風上', x: 44, y: 38, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '風下・後方から', x: 61, y: 56, heading: 0, tack: 'starboard' },
+        { id: 'A', label: '風上', x: 64, y: 48, heading: 0, tack: 'starboard' },
+        { id: 'B', label: '風下・後方から', x: 36, y: 52, heading: 0, tack: 'starboard' },
       ],
     },
   },
   // Source: World Sailing, RRS 2025–2028, rule 18 and definition Mark-Room.
-  // https://media.sailing.org/sailing/wp-content/uploads/2025/07/29083752/2025-2028-RRS-with-Changes-and-Corrections.pdf
+  // https://www.sailing.org/wp-content/uploads/2026/04/2025-2028-RRS-with-Changes-and-Corrections.pdf
   {
     id: 'q-r18-first-zone-clear',
     category: 'rule',
     skill: 'mark-room',
     difficulty: 1,
-    prompt: 'A艇がB艇より先にゾーンへ入りました。2艇は重なっていません。マークルームを与えるのは？',
+    prompt: '同じタックでマークを右に見て回ります。A艇が先にゾーンに達した時、重なりはありません。マークルームを与えるのは？',
     choices: ['後からゾーンへ入るB艇', '先にゾーンへ入ったA艇', 'マークに近い運営艇'],
     correctIndex: 0,
     conclusion: '重なりがないときは、まだゾーンへ入っていないB艇が、先に入ったA艇へマークルームを与えます。',
@@ -1321,21 +1321,14 @@ export const quizQuestions: QuizQuestion[] = [
         '2艇は同じタックです。反対タックの例外ではありません。',
       ],
     },
-    diagram: {
-      windDirection: 'north',
-      mark: { x: 50, y: 34, zone: true },
-      boats: [
-        { id: 'A', label: '先にゾーンへ', x: 50, y: 60, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '後ろ', x: 50, y: 83, heading: 0, tack: 'starboard' },
-      ],
-    },
+    diagram: zoneScene(77.4, 92),
   },
   {
     id: 'q-r18-inside-overlap',
     category: 'rule',
     skill: 'mark-room',
     difficulty: 1,
-    prompt: '重なった2艇がゾーンへ入りました。A艇が内側、B艇が外側です。マークルームを与えるのは？',
+    prompt: '同じタックでマークを右に見て回ります。最初のゾーン到達時にA艇が内側で重なり、B艇には初めから十分な余地があります。マークルームを与えるのは？',
     choices: ['外側のB艇', '内側のA艇', '先に声を出した艇'],
     correctIndex: 0,
     conclusion: 'ゾーンへ入る瞬間に重なっていれば、外側のB艇が内側のA艇へマークルームを与えます。',
@@ -1351,25 +1344,17 @@ export const quizQuestions: QuizQuestion[] = [
         'いま見ているのはゾーンへ入る瞬間です。',
       ],
     },
-    diagram: {
-      windDirection: 'north',
-      overlap: true,
-      mark: { x: 66, y: 34, zone: true },
-      boats: [
-        { id: 'A', label: '内側', x: 60, y: 59, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '外側', x: 38, y: 63, heading: 0, tack: 'starboard' },
-      ],
-    },
+    diagram: zoneScene(77.4, 80),
   },
   {
     id: 'q-r18-overlap-changes',
     category: 'rule',
     skill: 'mark-room',
     difficulty: 2,
-    prompt: 'ゾーンへ入った瞬間はA艇が内側で重なっていました。その後、重なりがなくなりました。B艇の義務は？',
+    prompt: '同じタックでマークを右に見て回ります。最初はA艇が内側で重なり、B艇には十分な余地がありました。A艇がゾーン内で前へ抜け、回航はこれからです。B艇の義務は？',
     choices: ['A艇へマークルームを与え続ける', '重なりが消えた瞬間に終わる', 'A艇をマークの外へ押し出す'],
     correctIndex: 0,
-    conclusion: 'ゾーンへ入った瞬間に決まったマークルームの義務は、後で重なりが変わっても続きます。',
+    conclusion: 'B艇は重なりが消えてもA艇にマークルームを与え続けます。A艇が風位を越えるかゾーンを出れば、最初の関係による義務は終わります。',
     points: ['判定する瞬間は最初の艇がゾーンへ入ったとき', 'その後の重なりだけで権利関係をリセットしない'],
     formal: '規則18.2(a) マークルームを与えること',
     observation: {
@@ -1382,22 +1367,15 @@ export const quizQuestions: QuizQuestion[] = [
         'フィニッシュは、この場面のマークルーム判定と関係しません。',
       ],
     },
-    diagram: {
-      windDirection: 'north',
-      mark: { x: 66, y: 34, zone: true },
-      path: { boat: 'B', d: 'M 37 82 Q 41 61 49 45' },
-      boats: [
-        { id: 'A', label: '内側・権利あり', x: 59, y: 59, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '外側', x: 37, y: 77, heading: 0, tack: 'starboard' },
-      ],
-    },
+    earlier: { title: '最初の到達', diagram: zoneScene(77.4, 80) },
+    diagram: zoneScene(50, 69),
   },
   {
     id: 'q-r18-opposite-tacks-beat',
     category: 'rule',
     skill: 'mark-room',
     difficulty: 2,
-    prompt: '風上マークへ向かうビートで、A艇はポート、B艇はスターボードです。最初にどの関係で判断する？',
+    prompt: '風上マークへ向かうビートです。最初にどの関係で判断する？',
     choices: ['反対タックなのでポート艇Aが避ける', '内側艇が必ず優先する', 'どちらも同じ権利'],
     correctIndex: 0,
     conclusion: 'ビートで反対タックの2艇には規則18を適用せず、規則10でポート艇が避けます。',
@@ -1415,7 +1393,7 @@ export const quizQuestions: QuizQuestion[] = [
     },
     diagram: {
       windDirection: 'north',
-      mark: { x: 50, y: 34, zone: true },
+      mark: { x: 50, y: 37, zone: true },
       boats: [
         { id: 'A', label: 'ポート', x: 28, y: 67, heading: 38, tack: 'port' },
         { id: 'B', label: 'スターボード', x: 72, y: 67, heading: -38, tack: 'starboard' },
@@ -1427,12 +1405,12 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'mark-room',
     difficulty: 3,
-    prompt: 'ポート回りの風上マーク。A艇がゾーン内でポートからスターボードへタックし、スターボードで入ったB艇の前へ出ました。A艇は？',
+    prompt: 'マークを左に見て回ります。B艇はゾーンに入ってからずっとスターボードで、タックせずにマークをかわせます。A艇がゾーン内でポートからスターボードへ風位を越えました。A艇は？',
     choices: ['B艇をクローズホールドより上へ押し上げず、必要ならマークルームを与える', 'タック完了と同時に自由にラフできる', '内側なら必ずB艇を押し出せる'],
     correctIndex: 0,
-    conclusion: 'ゾーン内でタックしたA艇には、B艇を押し上げないことと、条件がそろえばマークルームを与える制限があります。',
-    points: ['A艇がどこでポートからスターボードへタックしたか', 'B艇がスターボードでゾーンへ入ったか'],
-    formal: '規則18.3 ゾーン内で風位を越える場合',
+    conclusion: 'A艇は接触回避のためにB艇をクローズホールドより上らせてはいけません。B艇が内側に重なったらA艇がマークルームを与えます。',
+    points: ['A艇がどこでポートからスターボードへタックしたか', 'B艇はタックせずにマークをかわせるか。進入以来スターボードか'],
+    formal: '規則18.3(a)(b) この2艇間に規則18.2は適用しない',
     observation: {
       prompt: '通常の内側・外側だけで決められない理由は？',
       choices: ['A艇がゾーン内でポートからスターボードへタックした', 'B艇の方が艇速が高い', '2艇ともゾーンの外にいる'],
@@ -1445,11 +1423,11 @@ export const quizQuestions: QuizQuestion[] = [
     },
     diagram: {
       windDirection: 'north',
-      mark: { x: 50, y: 34, zone: true },
-      path: { boat: 'A', d: 'M 20 83 Q 34 65 49 59' },
+      mark: { x: 50, y: 37, zone: true },
+      path: { boat: 'A', d: 'M 48 76 C 64 60 73 56 64 46' },
       boats: [
-        { id: 'A', label: 'ゾーン内でタック', x: 46, y: 59, heading: -18, tack: 'starboard' },
-        { id: 'B', label: 'スターボードで進入', x: 72, y: 69, heading: -34, tack: 'starboard' },
+        { id: 'A', label: 'ゾーン内でタック', x: 64, y: 46, heading: -42, tack: 'starboard' },
+        { id: 'B', label: 'スターボードで進入', x: 79, y: 61, heading: -42, tack: 'starboard' },
       ],
     },
   },
@@ -1463,7 +1441,7 @@ export const quizQuestions: QuizQuestion[] = [
     correctIndex: 0,
     conclusion: '必要なマークルームが与えられたら規則18は終わり、現在のタック・重なり・動きから判断し直します。',
     points: ['マークルームを与え終えたかを見る', '古い権利関係を次のレグまで引きずらない'],
-    formal: '規則18.1 規則18を適用する場合',
+    formal: '規則18.1(b) 規則18の終了',
     observation: {
       prompt: 'マークルームを与える義務が終わる材料はどれ？',
       choices: ['必要なマークルームをすでに与えた', 'まだ最初の艇がゾーンへ入っていない', 'スタート信号が鳴った'],
@@ -1475,12 +1453,12 @@ export const quizQuestions: QuizQuestion[] = [
       ],
     },
     diagram: {
-      windDirection: 'north',
+      windDirection: 'south',
       mark: { x: 50, y: 45, zone: true },
       path: { boat: 'A', d: 'M 25 68 Q 38 36 70 39' },
       boats: [
-        { id: 'A', label: '回航済み', x: 72, y: 37, heading: 78, tack: 'starboard' },
-        { id: 'B', label: '外側艇', x: 68, y: 68, heading: 45, tack: 'starboard' },
+        { id: 'A', label: '回航済み', x: 72, y: 37, heading: 104, tack: 'starboard' },
+        { id: 'B', label: '外側艇', x: 30, y: 68, heading: 0, tack: 'starboard' },
       ],
     },
   },
@@ -1500,7 +1478,7 @@ export const quizQuestions: QuizQuestion[] = [
     'I旗の残り1分でラインを越えました。正しい戻り方は？',
     ['その場でラインを横切って戻る', 'どちらかの端の外側を回って戻る', '第1マークを回ってから戻る'],
     1,
-    'スタート・ラインの延長線の外側へ出て、端を回って戻ります。',
+    'どちらかの延長線をコース側から横切って艇体全部をスタート前の側へ戻してから、スタートします。',
     ['I旗はラウンド・アン・エンド', '他艇を避けながら戻る'],
     '規則30.1 I旗規則',
     2,
@@ -1508,10 +1486,10 @@ export const quizQuestions: QuizQuestion[] = [
   signalQuestion(
     'q-black-after-recall',
     'black',
-    '黒旗の残り1分で三角形に入り、艇番号を識別されました。一般リコール後は？',
-    ['次のスタートへ通常どおり参加する', '厳しい制限が続くので掲示と規則を確認する', 'X旗が出るまで待つ'],
+    '黒旗で残り1分に艇体が三角形に入り、識別されました。ゼネラル・リコール後は？',
+    ['次のスタートへ通常どおり参加する', '掲示番号を確認し、同じレースに再出走しない', 'X旗が出るまで待つ'],
     1,
-    '黒旗違反は一般リコール後も重大です。艇番号の掲示を確認します。',
+    '次の予告前にセール番号の掲示を確認。黒旗違反で失格の自艇は同じレースに再出走できません。出走するとこの失格をシリーズ得点から除外できなくなります。',
     ['U旗との違いを確認する', '「やり直しだからリセット」と考えない'],
     '規則30.4 黒旗規則',
     3,
@@ -1555,16 +1533,16 @@ export const quizQuestions: QuizQuestion[] = [
     ['スタート・ライン', 'フィニッシュ・ライン', 'ゾーンの境界'],
     0,
     'オレンジ旗はスタート・ラインの一端を示します。',
-    ['反対側のスタート・マークと結ぶ', '青旗のフィニッシュ位置と対で覚える'],
+    ['反対側のスタート・マークと結ぶ', '青旗のポールはフィニッシュ・ラインの一端'],
     'レース信号「その他の信号」',
   ),
   signalQuestion(
     'q-blue-finish-end',
     'blue',
     'レース委員会艇の青旗が示すものは？',
-    ['準備信号', 'フィニッシュ位置', 'コース変更'],
+    ['準備信号', 'フィニッシュ・ラインの一端', 'コース変更'],
     1,
-    '青旗はレース委員会艇がフィニッシュ位置にいることを示します。',
+    '青旗を掲げたポールがフィニッシュ・ラインの一端です。',
     ['もう一方の端とフィニッシュ・ラインを結ぶ', 'スタートのオレンジ旗と区別する'],
     'レース信号「その他の信号」',
   ),
@@ -1573,16 +1551,16 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'right-of-way',
     difficulty: 1,
-    prompt: '艇のブームが左舷側に出ています。この艇のタックは？',
+    prompt: '真追手でメインセールが左舷側に出ています。この艇のタックは？',
     choices: ['ポートタック', 'スターボードタック', 'ブームだけでは必ず不明'],
     correctIndex: 1,
-    conclusion: '風を右舷側から受けているため、スターボードタックです。',
-    points: ['ブームの反対側から風を受けている', '進行方向の左右だけで決めない'],
+    conclusion: '真追手ではメインセールがある左舷が風下側です。右舷が風上側なのでスターボードタックです。',
+    points: ['真追手ではメインセールがどちらにあるかを見る', '進行方向の左右だけで決めない'],
     formal: '定義「タック、スターボードまたはポート」',
     choiceFeedback: [
-      'ブーム側とタックを同じだと考えています。風を受ける側を見ます。',
-      '風を受ける側から正しく判断できています。',
-      '通常の帆走状態なら、ブーム位置は有力な手がかりです。',
+      'メインセールがある左舷が風下側です。',
+      '真追手ではメインセールの反対側が風上側です。',
+      'ここでは真追手でメインセールの位置も分かります。',
     ],
   },
   {
@@ -1706,7 +1684,7 @@ export const quizQuestions: QuizQuestion[] = [
   },
   // Sources for the following questions: World Sailing, RRS 2025–2028,
   // Basic Principle and rules 1, 3, 19–23, 28, 31, 40–44 and 60.
-  // https://media.sailing.org/sailing/wp-content/uploads/2025/07/29083752/2025-2028-RRS-with-Changes-and-Corrections.pdf
+  // https://www.sailing.org/wp-content/uploads/2026/04/2025-2028-RRS-with-Changes-and-Corrections.pdf
   {
     id: 'q-r31-mark-touch',
     category: 'rule',
@@ -1727,8 +1705,7 @@ export const quizQuestions: QuizQuestion[] = [
     },
     diagram: {
       windDirection: 'north',
-      mark: { x: 60, y: 42 },
-      path: { boat: 'A', d: 'M 34 82 Q 40 48 58 43' },
+      mark: { x: 52, y: 67.25 },
       boats: [{ id: 'A', label: 'ブームが接触', x: 48, y: 55, heading: 28, tack: 'port' }],
     },
   },
@@ -1737,7 +1714,7 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'penalties',
     difficulty: 1,
-    prompt: 'レース中、艇や装備がマークへ触れる違反をしました。通常の回転ペナルティーは？',
+    prompt: 'レース中、回航マークへの接触だけで、免罪も大会文書の変更もありません。通常の回転ペナルティーは？',
     choices: ['1回転', '2回転', '3回転'],
     correctIndex: 0,
     conclusion: '規則31の違反には、通常1回転ペナルティーを行います。',
@@ -1799,7 +1776,7 @@ export const quizQuestions: QuizQuestion[] = [
     prompt: '自艇の違反で重大な損傷が生じ、レース中に2回転しました。それで十分？',
     choices: ['十分ではなく、リタイアする', '2回転で必ず十分', 'フィニッシュ後に1回転追加する'],
     correctIndex: 0,
-    conclusion: '負傷・重大な損傷や、違反による大きな有利がある場合はリタイアします。',
+    conclusion: '負傷・重大な損傷を生じさせた場合や、ペナルティー後も違反による大きな有利が残る場合はリタイアします。',
     points: ['損傷や負傷の程度を見る', '回転で解消できない場合を知る'],
     formal: '規則44.1 ペナルティーの履行',
     choiceFeedback: ['回転では足りない条件を見抜けています。', '重大な損傷があるため回転だけでは足りません。', 'フィニッシュ後の追加回転では解消しません。'],
@@ -1866,12 +1843,12 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'obstructions-safety',
     difficulty: 2,
-    prompt: '重なった2艇が防波堤沿いを進みます。A艇が防波堤側の内側、B艇が外側です。B艇は？',
-    choices: ['可能ならA艇へ安全に通るルームを与える', 'A艇を防波堤との間へ押し込む', '必ず先にタックする'],
+    prompt: '十分な間隔で重なったまま2艇が長い防波堤沿いに進みます。A艇が内側です。B艇は？',
+    choices: ['A艇へ安全に通るルームを与える', 'A艇を防波堤との間へ押し込む', '必ず先にタックする'],
     correctIndex: 0,
-    conclusion: '障害物では、外側艇が可能なら内側艇へ通過するルームを与えます。',
+    conclusion: '重なり始めから余地があったので、外側のB艇がA艇にルームを与えます。長い障害物で、避けるべき後続艇が隙間のない内側に後から入る場合とは違います。',
     points: ['防波堤が障害物であることを確認する', '重なりと内側・外側を見分ける'],
-    formal: '規則19 障害物を通過するためのルーム',
+    formal: '規則19.1・19.2(b)(c) 障害物を通過するためのルーム',
     choiceFeedback: ['障害物と内外の関係を正しく使えています。', '内側艇を危険へ追い込みません。', '必ずタックする規則ではありません。'],
     observation: {
       prompt: '図でA艇が「内側」なのは、何との間？',
@@ -1880,11 +1857,11 @@ export const quizQuestions: QuizQuestion[] = [
       feedback: ['障害物との間にいる艇を見抜けています。', '風上・風下ではなく障害物との位置です。', 'スタート・ラインはこの場面にありません。'],
     },
     diagram: {
-      windDirection: 'north',
+      windDirection: 'east',
       obstruction: { x: 82, y: 50, width: 18, height: 72, label: '防波堤' },
       boats: [
-        { id: 'A', label: '内側艇', x: 67, y: 58, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '外側艇', x: 42, y: 58, heading: 0, tack: 'starboard' },
+        { id: 'A', label: '内側艇', x: 53, y: 58, heading: 0, tack: 'starboard' },
+        { id: 'B', label: '外側艇', x: 32, y: 58, heading: 0, tack: 'starboard' },
       ],
     },
   },
@@ -1893,12 +1870,12 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'obstructions-safety',
     difficulty: 3,
-    prompt: 'クローズホールドのA艇は防波堤を避けるため大きく進路変更する必要があります。B艇が近くにいてタックできません。A艇は？',
+    prompt: 'クローズホールドのA艇は防波堤を避けるため間もなく大きな進路変更が必要です。同じタックのB艇が近くにいてタックできません。A艇は？',
     choices: ['決められた声かけでタックするルームを求める', '無言でB艇へタックする', '防波堤へ近づき続ける'],
     correctIndex: 0,
     conclusion: '条件がそろえば「Room to tack（ルーム・トゥ・タック）」と声をかけ、応答を待ちます。',
-    points: ['障害物回避に大きな進路変更が必要か', 'クローズホールド以上か', '相手が応答できる時間を残す'],
-    formal: '規則20 障害物においてタックするためのルーム',
+    points: ['障害物回避に大きな進路変更が必要か', 'クローズホールド以上か', 'B艇はできるだけ早くタックするか、直ちに「You tack」と応じてA艇がタックして避ける余地を与える'],
+    formal: '規則20.1・20.2・20.4 応答後、A艇もできるだけ早くタック。聞こえないおそれがあれば明確な合図も添える。',
     choiceFeedback: ['規定された連絡と応答を使えています。', '相手が応答する時間を与えます。', '危険になる前に早く求めます。'],
     observation: {
       prompt: '声かけが必要になる配置は？',
@@ -1909,10 +1886,10 @@ export const quizQuestions: QuizQuestion[] = [
     diagram: {
       windDirection: 'north',
       obstruction: { x: 80, y: 29, width: 40, height: 24, label: '防波堤' },
-      path: { boat: 'A', d: 'M 61 83 Q 63 56 75 37' },
+      path: { boat: 'A', d: 'M 40 86 L 80 41' },
       boats: [
-        { id: 'A', label: '声をかける艇', x: 63, y: 62, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '応答する艇', x: 40, y: 63, heading: 0, tack: 'starboard' },
+        { id: 'A', label: '声をかける艇', x: 54, y: 70, heading: 42, tack: 'port' },
+        { id: 'B', label: '応答する艇', x: 36, y: 54, heading: 42, tack: 'port' },
       ],
     },
   },
@@ -1924,7 +1901,7 @@ export const quizQuestions: QuizQuestion[] = [
     prompt: 'A艇はOCSを解消するためスタート前の側へ戻っています。これから正しくスタートするB艇との関係は？',
     choices: ['戻るA艇がB艇を避ける', 'B艇が必ずA艇を避ける', '声が大きい艇が優先'],
     correctIndex: 0,
-    conclusion: 'スタート前の側へ戻る艇は、戻り終えるまで通常どおり走る艇を避けます。',
+    conclusion: '自艇のスタート信号後、戻るA艇は艇体全部がスタート前の側に戻るまで、戻っていないB艇を避けます。',
     points: ['A艇がスタートへ戻る特別な動作中か', '戻り終えた時点を見分ける'],
     formal: '規則21 スタートでの誤り、ペナルティーの履行、帆を逆に張っている場合',
     choiceFeedback: ['特別な動作中の艇を正しく見分けています。', '戻っているA艇側に義務があります。', '声の大きさで決まりません。'],
@@ -1966,13 +1943,13 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'obstructions-safety',
     difficulty: 1,
-    prompt: '海上でY旗が掲揚されました。ウェットスーツだけ着ている選手は？',
+    prompt: '予告と同時に海上でY旗と1声。このレース中、ウェットスーツだけ着ている選手は？',
     choices: ['PFDを正しく着用する', 'ウェットスーツで十分', '次のレースから着用する'],
     correctIndex: 0,
     conclusion: 'Y旗の指示に従い、PFDを正しく着用します。',
     points: ['Y旗を安全指示として即時に読む', 'ウェットスーツはPFDの代わりではない'],
     formal: '規則40 個人用浮揚用具',
-    choiceFeedback: ['安全指示へすぐ反応できています。', 'ウェットスーツだけでは代用できません。', '掲揚された場面から必要です。'],
+    choiceFeedback: ['安全指示へすぐ反応できています。', 'ウェットスーツだけでは代用できません。', 'このレース中に着用が必要です。'],
   },
   {
     id: 'q-r28-correct-course',
@@ -2024,7 +2001,7 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'race-conduct',
     difficulty: 1,
-    prompt: '艇速を上げるため、選手がメインシートを繰り返し大きく引いて帆をあおります。これは？',
+    prompt: '特別な許可も波乗りなどの例外もありません。艇速を上げるため、選手がメインシートを繰り返し大きく引いて帆をあおります。これは？',
     choices: ['禁止されるパンピング', 'いつでも許されるトリム', 'マーク接触のペナルティー'],
     correctIndex: 0,
     conclusion: '艇を進めるために帆を繰り返しあおる動作はパンピングです。',
@@ -2043,7 +2020,7 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'race-conduct',
     difficulty: 2,
-    prompt: '選手が身体を繰り返し左右へ動かし、艇をローリングさせて進めています。これは？',
+    prompt: '特別な許可はなく、直進中に選手が身体を繰り返し左右へ動かし、艇をローリングさせて進めています。これは？',
     choices: ['禁止されるロッキング', '障害物でタックするための声かけ', 'コース短縮'],
     correctIndex: 0,
     conclusion: '身体や帆の反復動作で艇をローリングさせるのはロッキングです。',
@@ -2059,9 +2036,9 @@ export const quizQuestions: QuizQuestion[] = [
     prompt: 'サーフィングできる波で、波乗りを開始するため帆を1回だけパンプしました。この動作の扱いは？',
     choices: ['条件がそろえば例外として許される', '必ず失格', '何回でも続けてよい'],
     correctIndex: 0,
-    conclusion: 'サーフィングまたはプレーニングを開始するための、波・ガストごとの1回のパンプには例外があります。',
+    conclusion: 'サーフィングまたはプレーニングを開始するための、波・ガストごとに各帆を1回引く動作には例外があります。',
     points: ['波乗りやプレーニングを開始する目的か', '同じ波やガストで繰り返していないか'],
-    formal: '規則42.3(c) 推進方法の例外',
+    formal: '規則42.3(c)(1) 推進方法の例外',
     choiceFeedback: ['目的と回数の条件を見られています。', '条件付きの例外があります。', '同じ波で反復はできません。'],
   },
   {
@@ -2085,11 +2062,12 @@ export const quizQuestions: QuizQuestion[] = [
     prompt: '水上で「プロテスト」と伝え、必要な赤旗も掲げました。帰着後は？',
     choices: ['帆走指示書の期限と方法で抗議を提出する', '通知済みなので何もしない', 'SNSで相手艇を知らせる'],
     correctIndex: 0,
-    conclusion: '水上の通知に加え、大会文書で定められた期限・方法で抗議を提出します。',
+    conclusion: '抗議艇・被抗議艇・出来事を書面で示しレース・オフィスへ。レース・エリアで目撃した件の原則はそのレースの最終艇フィニッシュ後2時間以内。帆走指示書に別の期限や方法があれば従います。',
     points: ['帆走指示書の抗議締切を確認する', '必要事項を事実とともに提出する'],
     formal: '規則60.3 抗議の提出',
     choiceFeedback: ['水上通知と陸上提出を分けて理解できています。', '通知だけでは提出完了ではありません。', '大会の正式手続を使います。'],
   },
+  ...decisionCases,
 ]
 
 export const getSignal = (id: string) => allSignals.find((signal) => signal.id === id)

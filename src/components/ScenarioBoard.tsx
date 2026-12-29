@@ -1,20 +1,21 @@
-import type { BoatPosition, ScenarioDiagram } from '../data/content'
+import { useState } from 'react'
+import type { BoatPosition, QuizQuestion, ScenarioDiagram } from '../data/content'
 import type { BoatClass } from '../domain/boatClass'
 import { PlanViewDinghy } from './PlanViewDinghy'
 
 interface ScenarioBoardProps {
   boatClass: BoatClass
   diagram: ScenarioDiagram
+  earlier?: QuizQuestion['earlier']
 }
 
-const windRotation: Record<ScenarioDiagram['windDirection'], number> = {
-  north: 0,
-  east: 90,
-  south: 180,
-  west: 270,
+const wind = {
+  north: { angle: 0, from: '上' }, east: { angle: 90, from: '右' },
+  south: { angle: 180, from: '下' }, west: { angle: 270, from: '左' },
 }
 
-const Boat = ({ boat, boatClass }: { boat: BoatPosition; boatClass: BoatClass }) => {
+function Boat({ boat, boatClass, length, offset }: { boat: BoatPosition; boatClass: BoatClass; length: number; offset: number }) {
+  // The badge sits beside the hull, never on the bow used to read the zone.
   return (
     <>
       <PlanViewDinghy
@@ -23,83 +24,79 @@ const Boat = ({ boat, boatClass }: { boat: BoatPosition; boatClass: BoatClass })
         x={boat.x}
         y={boat.y}
         heading={boat.heading}
-        scale={0.5}
+        scale={length / (boatClass === '420' ? 70 : 74)}
         testId={boat.id}
       />
-      <g transform={`translate(${boat.x} ${boat.y}) rotate(${boat.heading})`}>
-        <circle cy="-19" r="4" className={`scenario-board__boat-badge is-${boat.tack}`} />
-        <text x="0" y="-17.4" textAnchor="middle" className="scenario-board__boat-id">
-          {boat.id}
-        </text>
+      <g transform={`translate(${boat.x + offset * (length / 2 + 4)} ${boat.y})`}>
+        <circle r="4" className={`scenario-board__boat-badge is-${boat.tack}`} />
+        <text y="1.7" textAnchor="middle" className="scenario-board__boat-id">{boat.id}</text>
       </g>
     </>
   )
 }
 
-export function ScenarioBoard({ boatClass, diagram }: ScenarioBoardProps) {
+export function ScenarioBoard({ boatClass, diagram: current, earlier }: ScenarioBoardProps) {
+  const [showCurrent, setShowCurrent] = useState(false)
+  const diagram = !showCurrent && earlier ? earlier.diagram : current
+  const { mark, obstruction, path, boats } = diagram
+  const direction = wind[diagram.windDirection]
+  const length = mark?.zone ? 12 : 20
+  const description = boats.map(boat =>
+    boat.id + '艇 ' + boat.label + '、帆は' + (boat.tack === 'port' ? '右舷' : '左舷') + '側',
+  ).join('。')
   return (
     <figure className="scenario-board">
+      {earlier && <div className="frame-control" role="group" aria-label="艇の位置を比べる">
+        <button type="button" aria-pressed={!showCurrent} onClick={() => setShowCurrent(false)}>① {earlier.title}</button>
+        <button type="button" aria-pressed={showCurrent} onClick={() => setShowCurrent(true)}>② 現在</button>
+      </div>}
       <svg
         role="img"
-        aria-label={`問題の艇の位置関係${diagram.mark?.zone ? '。破線の円は3艇身ゾーン' : ''}${diagram.obstruction ? `。${diagram.obstruction.label}は通過できない障害物` : ''}`}
+        aria-label={`問題の艇の位置関係。風は${direction.from}から。${description}${mark?.zone ? '。破線の円は3艇身ゾーン' : ''}${obstruction ? '。' + obstruction.label + 'は通過できない障害物' : ''}`}
         viewBox="0 0 100 100"
       >
         <rect width="100" height="100" className="scenario-board__water" />
-        <g transform={`translate(13 13) rotate(${windRotation[diagram.windDirection]})`}>
-          <path d="M0 10V-7M0-7-4-1M0-7 4-1" className="scenario-board__wind-arrow" />
-          <text x="7" y="0" className="scenario-board__wind-label">
-            風
-          </text>
-        </g>
-        {diagram.overlap ? (
-          <path d="M31 49H75" className="scenario-board__guide" aria-hidden="true" />
-        ) : null}
-        {diagram.path ? (
-          <path d={diagram.path.d} className="scenario-board__path" aria-hidden="true" />
-        ) : null}
-        {diagram.obstruction ? (
+        <path transform={`translate(12 12) rotate(${direction.angle})`} d="M0-8V8M0 8-4 2M0 8 4 2" className="scenario-board__wind-arrow" />
+        <text x="9" y="27" className="scenario-board__wind-label">風</text>
+        {path && <path d={path.d} className="scenario-board__path" />}
+        {obstruction && (
           <g className="scenario-board__obstruction">
             <rect
-              x={diagram.obstruction.x - diagram.obstruction.width / 2}
-              y={diagram.obstruction.y - diagram.obstruction.height / 2}
-              width={diagram.obstruction.width}
-              height={diagram.obstruction.height}
+              x={obstruction.x - obstruction.width / 2} y={obstruction.y - obstruction.height / 2}
+              width={obstruction.width} height={obstruction.height}
             />
-            <text
-              x={diagram.obstruction.x}
-              y={diagram.obstruction.y}
-              textAnchor="middle"
-              transform={diagram.obstruction.height > diagram.obstruction.width
-                ? `rotate(90 ${diagram.obstruction.x} ${diagram.obstruction.y})`
-                : undefined}
-            >
-              {diagram.obstruction.label}
+            <text x={obstruction.x} y={obstruction.y} textAnchor="middle"
+              transform={obstruction.height > obstruction.width
+                ? `rotate(90 ${obstruction.x} ${obstruction.y})` : undefined}>
+              {obstruction.label}
             </text>
           </g>
-        ) : null}
-        {diagram.mark ? (
-          <g transform={`translate(${diagram.mark.x} ${diagram.mark.y})`}>
-            {diagram.mark.zone ? (
+        )}
+        {mark && (
+          <g transform={`translate(${mark.x} ${mark.y})`}>
+            {mark.zone && (
               <>
-                <circle r="31" className="scenario-board__zone" />
-                <text x="7" y="-20" className="scenario-board__zone-label">3艇身ゾーン</text>
+                <circle r={3 * length} className="scenario-board__zone" />
+                <text textAnchor="middle" y="-20" className="scenario-board__zone-label">3艇身ゾーン</text>
               </>
-            ) : null}
-            <circle r="5" fill="#ed6a2c" stroke="#0b2942" />
-            <path d="M0 5v8" stroke="#0b2942" />
+            )}
+            <circle r={mark.zone ? 2 : 4} fill="#ed6a2c" stroke="#0b2942" />
           </g>
-        ) : null}
-        {diagram.boats.map(boat => (
-          <Boat key={boat.id} boat={boat} boatClass={boatClass} />
-        ))}
+        )}
+        {boats.map(boat => {
+          const neighbour = boats.find(other => other.id !== boat.id && Math.abs(other.y - boat.y) < length)
+          const offset = boat.x < (neighbour?.x ?? 50) ? -1 : 1
+          return <Boat key={boat.id} boat={boat} boatClass={boatClass} length={length} offset={offset} />
+        })}
       </svg>
-      <figcaption>
+      <figcaption aria-live="polite">
         <div className="scenario-board__key">
-          {diagram.boats.map(boat => <strong key={boat.id}>{boat.id}艇 {boat.label}</strong>)}
+          {boats.map(boat => <strong key={boat.id}>{boat.id}艇 {boat.label}</strong>)}
         </div>
-        <span>{boatClass}モデル</span>
-        <span>ポートタック（赤い縁）：帆は右舷側</span>
-        <span>スターボードタック（青い縁）：帆は左舷側</span>
+        <span>{boatClass}モデル ／ 風は{direction.from}から</span>
+        {mark?.zone && <span>破線はマークに近い艇の3艇身。艇体の一部が入る時を見る。</span>}
+        <span>ポートタック（赤い縁）では帆が右舷側</span>
+        <span>スターボードタック（青い縁）では帆が左舷側</span>
       </figcaption>
     </figure>
   )

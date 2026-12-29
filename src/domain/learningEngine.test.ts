@@ -204,3 +204,53 @@ describe('learningEngine', () => {
     expect(getSkillStats(progress, quizQuestions)).toHaveLength(skillDefinitions.length)
   })
 })
+
+it('同じ部活コードで並びを再現し、結論も根拠も同じ位置の連打では合格できない', () => {
+  for (const seed of ['MR-ABC234', 'MR-333333', 'MR-ZZZZZZ']) {
+    const options = { skills: ['mark-room' as const], size: 6, seed }
+    const cases = selectTeamChallengeQuestions(quizQuestions, options)
+    expect(cases).toEqual(selectTeamChallengeQuestions(quizQuestions, options))
+    for (const position of [0, 1, 2]) {
+      expect(cases.filter(q => q.correctIndex === position)).toHaveLength(2)
+      expect(cases.filter(q => q.observation?.correctIndex === position)).toHaveLength(2)
+    }
+    for (const q of cases) {
+      const source = quizQuestions.find(item => item.id === q.id)!
+      expect(q.choices[q.correctIndex]).toBe(source.choices[source.correctIndex])
+      q.observation!.choices.forEach((choice, i) => {
+        const check = source.observation!
+        expect(q.observation!.feedback[i]).toBe(check.feedback[check.choices.indexOf(choice)])
+      })
+    }
+  }
+})
+
+it('根拠の誤りはすぐ復習し、推測や根拠の誤りで習得扱いにしない', () => {
+  const now = new Date('2026-08-22T01:00:00Z')
+  const q = quizQuestions.find(item => item.id === 'q-r10-port-starboard')!
+  let progress = recordAnswer(createEmptyProgress(), q.id, true, now)
+  progress = recordAnswer(progress, q.id, { isCorrect: true, confidence: 'sure', observationCorrect: false }, now)
+  expect(getDashboardStats(progress, now)).toMatchObject({ due: 1, mastered: 0, accuracy: 100 })
+  expect(selectPracticeQuestions(quizQuestions, progress, { now, size: 1 })[0]?.id).toBe(q.id)
+  progress = recordAnswer(progress, q.id, { isCorrect: true, confidence: 'guess', observationCorrect: true }, now)
+  expect(getDashboardStats(progress, now).mastered).toBe(0)
+  expect(getDashboardStats(progress, new Date('2026-08-23T01:00:00Z')).due).toBe(1)
+})
+
+it('練習の並び替え後にも、選んだ文とその文への解説が一致する', () => {
+  for (const seed of ['2026-12-29', 'private-retry', 'SG-ABC234']) {
+    const session = selectPracticeQuestions(quizQuestions, createEmptyProgress(), { seed, size: quizQuestions.length })
+    for (const item of session) {
+      const original = quizQuestions.find(q => q.id === item.id)!
+      expect(item.choices[item.correctIndex]).toBe(original.choices[original.correctIndex])
+      item.choices.forEach((text, index) => {
+        expect(item.choiceFeedback?.[index]).toBe(original.choiceFeedback?.[original.choices.indexOf(text)])
+      })
+      if (item.observation && original.observation) {
+        expect(item.observation.choices[item.observation.correctIndex]).toBe(
+          original.observation.choices[original.observation.correctIndex],
+        )
+      }
+    }
+  }
+})

@@ -38,11 +38,10 @@ const CourseMark = ({ x, y, label }: { x: number; y: number; label?: string }) =
   </g>
 )
 
-const Wind = () => (
+const Wind = ({ fromTop = false }: { fromTop?: boolean }) => (
   <g className="course-boat-art__wind">
     <text x="176" y="17">WIND</text>
-    <path d="M206 22 H172" />
-    <path d="m172 22 8-5 M172 22l8 5" />
+    <path d={fromTop ? 'M190 20V44m-5-7 5 7 5-7' : 'M206 22H172l8-5m-8 5 8 5'} />
   </g>
 )
 
@@ -82,7 +81,7 @@ const StartScene = ({ arrowId, boatClass }: SceneProps) => (
 
 const MeetingScene = ({ arrowId, boatClass }: SceneProps) => (
   <>
-    <Wind />
+    <Wind fromTop />
     <path d="M31 126 L100 54" markerEnd={`url(#${arrowId})`} className="course-boat-art__route" />
     <path d="M181 126 L111 54" markerEnd={`url(#${arrowId})`} className="course-boat-art__route" />
     <Boat boatClass={boatClass} x={64} y={92} heading={45} scale={0.82} tack="port" />
@@ -104,7 +103,7 @@ const RoomScene = ({ arrowId, boatClass }: SceneProps) => (
     <path d="M111 129 C110 103 112 79 125 55" className="course-boat-art__room" />
     <path d="M173 129 C172 101 164 77 148 54" className="course-boat-art__room" />
     <Boat boatClass={boatClass} x={77} y={99} heading={13} scale={0.78} tack="starboard" />
-    <Boat boatClass={boatClass} x={143} y={86} heading={-4} scale={0.74} tack="port" />
+    <Boat boatClass={boatClass} x={143} y={86} heading={-4} scale={0.74} tack="starboard" />
     <text x="156" y="116" textAnchor="middle" className="course-boat-art__callout">逃げ場</text>
     <path d="M126 121 H169" className="course-boat-art__measure" />
   </>
@@ -113,13 +112,13 @@ const RoomScene = ({ arrowId, boatClass }: SceneProps) => (
 const MarkScene = ({ arrowId, boatClass }: SceneProps) => (
   <>
     <Wind />
-    <circle cx="111" cy="43" r="48" className="course-boat-art__zone" />
+    <circle cx="129" cy="51" r="48" className="course-boat-art__zone" />
     <text x="61" y="18" className="course-boat-art__callout">3艇身ゾーン</text>
-    <CourseMark x={111} y={43} />
-    <path d="M75 135 C76 102 88 79 105 57" markerEnd={`url(#${arrowId})`} className="course-boat-art__route" />
-    <path d="M143 135 C142 104 132 79 118 59" markerEnd={`url(#${arrowId})`} className="course-boat-art__route is-muted" />
-    <Boat boatClass={boatClass} x={86} y={99} heading={12} scale={0.65} tack="starboard" label="内側" />
-    <Boat boatClass={boatClass} x={141} y={105} heading={-12} scale={0.65} tack="starboard" label="外側" />
+    <CourseMark x={129} y={51} />
+    <path d="M111 135 V60" markerEnd={`url(#${arrowId})`} className="course-boat-art__route" />
+    <path d="M75 135 V60" markerEnd={`url(#${arrowId})`} className="course-boat-art__route is-muted" />
+    <Boat boatClass={boatClass} x={111} y={104} scale={16 / (boatClass === '420' ? 70 : 74)} tack="starboard" label="内側" />
+    <Boat boatClass={boatClass} x={75} y={105} scale={16 / (boatClass === '420' ? 70 : 74)} tack="starboard" label="外側" />
   </>
 )
 
@@ -127,7 +126,7 @@ const PenaltyScene = ({ arrowId, boatClass }: SceneProps) => (
   <>
     <Wind />
     <path d="M83 119 C45 111 42 61 81 54 C118 48 131 89 104 112" markerEnd={`url(#${arrowId})`} className="course-boat-art__route" />
-    <Boat boatClass={boatClass} x={82} y={87} heading={76} scale={0.66} tack="port" />
+    <Boat boatClass={boatClass} x={82} y={87} heading={46} scale={0.66} tack="starboard" />
     <Boat boatClass={boatClass} x={174} y={54} heading={-7} scale={0.5} tack="starboard" />
     <path d="M129 32 V127" className="course-boat-art__clear-line" />
     <text x="140" y="119" className="course-boat-art__note">まず離れる</text>

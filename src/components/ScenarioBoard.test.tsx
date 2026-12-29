@@ -1,7 +1,9 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { ScenarioDiagram } from '../data/content'
 import { ScenarioBoard } from './ScenarioBoard'
+
+afterEach(cleanup)
 
 describe('ScenarioBoard', () => {
   it('タックに応じて帆を風下側へ描く', () => {
@@ -40,4 +42,16 @@ describe('ScenarioBoard', () => {
     expect(screen.getByText('防波堤')).toBeInTheDocument()
     expect(screen.getByText('A艇 内側艇').closest('figcaption')).toHaveTextContent('B艇 外側艇')
   })
+})
+
+it('同じ現在図でも、ゾーン到達時に戻って内側艇の位置を確かめられる', async () => {
+  const { quizQuestions } = await import('../data/content')
+  const first = quizQuestions.find(q => q.id === 'zone-early')!
+  const late = quizQuestions.find(q => q.id === 'zone-late')!
+  expect(first.diagram).toEqual(late.diagram)
+  expect(first.choices[first.correctIndex]).not.toEqual(late.choices[late.correctIndex])
+  render(<ScenarioBoard boatClass="420" diagram={late.diagram!} earlier={late.earlier} />)
+  expect(screen.getByRole('img', { name: /A艇.*B艇より後ろ/ })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: /現在/ }))
+  expect(await screen.findByRole('img', { name: /A艇.*B艇と横に並ぶ/ })).toBeVisible()
 })

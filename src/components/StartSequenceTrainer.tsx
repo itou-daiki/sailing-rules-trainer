@@ -1,77 +1,94 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { FlagArtwork } from './FlagArtwork'
+import { SoundExample } from './SoundExample'
 
 const sequenceSteps = [
-  {
-    time: '5:00',
-    signal: '予告',
-    flag: 'クラス旗 ↑',
-    sound: '音響1声',
-    action: '自分のクラスを確認し、スタート・ラインと風を読む。',
-  },
-  {
-    time: '4:00',
-    signal: '準備',
-    flag: 'P・I・Z・U・黒旗 ↑',
-    sound: '音響1声',
-    action: '準備旗の種類を見て、残り1分の制限を決める。',
-  },
-  {
-    time: '1:00',
-    signal: '1分',
-    flag: '準備旗 ↓',
-    sound: '長音1声',
-    action: '適用されるスタート規則を守り、最終進入へ入る。',
-  },
-  {
-    time: '0:00',
-    signal: 'スタート',
-    flag: 'クラス旗 ↓',
-    sound: '音響1声',
-    action: '信号を基準にスタートする。音が鳴らなくても視覚信号を確認する。',
-  },
+  { time: '5:00', signal: '予告' },
+  { time: '4:00', signal: '準備' },
+  { time: '1:00', signal: '1分' },
+  { time: '0:00', signal: 'スタート' },
+]
+
+const preparations = [
+  { id: 'p', name: 'P旗', action: '信号時に艇体がラインを越えないように位置を調整。' },
+  { id: 'i', name: 'I旗', action: 'ラインか延長線のコース側に艇体が出たら、延長線を横切り艇体全部を戻す。' },
+  { id: 'z', name: 'Z旗', action: '三角形に艇体が入って識別されると、原則20%の得点ペナルティー。' },
+  { id: 'zi', name: 'Z旗とI旗', action: '三角形への進入と、ライン・延長線を越えた後の戻り方を両方確認。' },
+  { id: 'u', name: 'U旗', action: '三角形に艇体が入って識別されると失格。再スタート・再レースには持ち越さない。' },
+  { id: 'black', name: '黒旗', action: '三角形に艇体が入って識別されると原則失格。ゼネラル・リコールでも同じレースに再出走できない。' },
 ] as const
 
 export function StartSequenceTrainer({ onPractice }: { onPractice: () => void }) {
   const [activeIndex, setActiveIndex] = useState(0)
-  const active = sequenceSteps[activeIndex] ?? sequenceSteps[0]!
-
+  const [prep, setPrep] = useState<(typeof preparations)[number]>(preparations[0])
+  const tabs = useRef<(HTMLButtonElement | null)[]>([])
+  const flags = prep.id === 'zi' ? ['z', 'i'] as const : [prep.id]
+  const changes = ['クラス旗を揚げる', prep.name + 'を揚げる', prep.name + 'を降ろす', 'クラス旗を降ろす']
+  const actions = [
+    '自分のクラスの旗か、帆走指示書と照らし合わせる。ここを5分前として計時。',
+    'クラス旗は揚がったまま。準備信号を見て、最後の1分の動きを決める。',
+    'クラス旗だけが残る。ここから最後の1分。' + prep.action,
+    '音がなくてもクラス旗の降下が基準。正しくラインを切り、リコールの有無を見る。',
+  ]
   return (
     <section className="start-sequence" aria-labelledby="sequence-title">
       <div className="start-sequence__heading">
         <div>
-          <p className="eyebrow">規則26 スタート信号</p>
+          <p className="eyebrow">規則26・30 ／ 標準の5分方式</p>
           <h2 id="sequence-title">5分前から、何を見る？</h2>
         </div>
-        <button type="button" className="button button--line" onClick={onPractice}>
-          スタート信号を練習
-        </button>
+        <label htmlFor="prep-flag">準備信号
+          <select id="prep-flag" aria-label="準備信号" value={prep.id} onChange={event =>
+            setPrep(preparations.find(item => item.id === event.target.value) ?? preparations[0])}>
+            {preparations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
       </div>
-
       <div className="sequence-board">
         <div className="sequence-track" role="tablist" aria-label="スタート信号の時系列">
           {sequenceSteps.map((step, index) => (
             <button
-              type="button"
-              role="tab"
-              aria-selected={activeIndex === index}
+              type="button" role="tab" key={step.time} id={'start-' + index}
+              ref={node => { tabs.current[index] = node }}
+              aria-controls="signal-panel" aria-selected={activeIndex === index}
+              tabIndex={activeIndex === index ? 0 : -1}
               className={activeIndex === index ? 'is-active' : ''}
-              key={step.time}
               onClick={() => setActiveIndex(index)}
+              onKeyDown={event => {
+                const count = sequenceSteps.length
+                const next = ({ Home: 0, End: count - 1, ArrowRight: (index + 1) % count,
+                  ArrowLeft: (index + count - 1) % count } as Record<string, number>)[event.key]
+                if (next === undefined) return
+                event.preventDefault()
+                setActiveIndex(next)
+                tabs.current[next]?.focus()
+              }}
             >
               <strong>{step.time}</strong>
               <span>{step.signal}</span>
-              <i aria-hidden="true" />
             </button>
           ))}
         </div>
-        <div className="sequence-brief" role="tabpanel" aria-live="polite">
-          <span className="sequence-brief__time">{active.time}</span>
+        <div className="sequence-brief" id="signal-panel" role="tabpanel" aria-labelledby={'start-' + activeIndex} aria-live="polite">
+          <div className="flying-flags">
+            <span>掲揚中</span>
+            {activeIndex === 3 ? <b>なし</b> : <b className="class-flag">クラス旗</b>}
+            {activeIndex === 1 && flags.map(id => (
+              <FlagArtwork compact key={id} kind={id} label={id === 'black' ? '黒旗' : id.toUpperCase() + '旗'} />
+            ))}
+          </div>
           <div>
-            <p>{active.flag}</p>
-            <strong>{active.action}</strong>
-            <small>{active.sound} ／ 視覚信号が時刻の基準</small>
+            <p>{changes[activeIndex]}</p>
+            <strong>{actions[activeIndex]}</strong>
+            <SoundExample key={activeIndex} sound={activeIndex === 2 ? '長音1声' : '1声'} />
           </div>
         </div>
+      </div>
+      <div className="sequence-foot">
+        <small>時刻は目で見る信号が基準。予告の時刻はレース公示・帆走指示書で確認。
+          {['z', 'zi', 'u', 'black'].includes(prep.id) && '三角形の頂点はライン両端と第1マーク。'}
+        </small>
+        <button type="button" className="button button--line" onClick={onPractice}>スタート信号を練習（I旗の例）</button>
       </div>
     </section>
   )

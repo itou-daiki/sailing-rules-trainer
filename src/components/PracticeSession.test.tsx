@@ -150,6 +150,7 @@ describe('PracticeSession', () => {
     expect(screen.queryByRole('button', { name: /自信あり/ })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /反対タック/ }))
+    expect(screen.queryByText('判断材料を見抜けた')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /自信あり/ }))
 
     expect(onAnswer).toHaveBeenCalledWith('test-observation', {
@@ -177,4 +178,15 @@ it('共有とクリップボードが使えなくても結果を自分でコピ�
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('延期の問題は、問題文と同じ数字旗3を図と振り返りに示す', () => {
+  const item = quizQuestions.find(q => q.id === 'q-ap-numeral-delay')!
+  render(<PracticeSession boatClass="420" questions={[item]} onAnswer={vi.fn()} onFinish={vi.fn()} onRetry={vi.fn()} />)
+  expect(screen.getByRole('img', { name: /数字旗3の図/ })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: /掲揚から3分/ }))
+  fireEvent.click(screen.getByRole('button', { name: /推測/ }))
+  fireEvent.click(screen.getByText('結果を見る'))
+  fireEvent.click(screen.getByText(/第1問/))
+  expect(screen.getByRole('img', { name: /数字旗3の図/ })).toBeVisible()
 })

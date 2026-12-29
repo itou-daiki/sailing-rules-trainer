@@ -5,6 +5,7 @@ interface FlagArtworkProps {
   kind: FlagArtworkKind
   label: string
   compact?: boolean
+  numeral?: NumeralPennantNumber
 }
 
 type RectFlagKind =
@@ -98,7 +99,7 @@ const RectFlag = ({ kind }: { kind: RectFlagKind }) => {
       return (
         <>
           <rect width="180" height="120" fill="#f0c748" />
-          <path d="M-24 0 56 0 176 120 96 120zM96 0h80l28 28v80z" fill="#e4442d" />
+          <path d="M0 30 45 0H90L0 60ZM0 90 135 0H180L0 120ZM45 120 180 30V60L90 120ZM135 120 180 90V120Z" fill="#e4442d" />
         </>
       )
     case 'v':
@@ -277,7 +278,7 @@ const AtomicFlag = ({ kind, clipId }: { kind: AtomicFlagKind; clipId: string }) 
     return (
       <>
         <path d="M0 0 180 60 0 120z" fill="#155b9a" />
-        <path d="M28 22 136 60 28 98z" fill="#f0c748" />
+        <path d="M0 27 103 60 0 93z" fill="#f0c748" />
         <path d="M0 0 180 60 0 120z" fill="none" stroke="#0b2942" strokeWidth="3" />
       </>
     )
@@ -325,7 +326,9 @@ const AtomicFlag = ({ kind, clipId }: { kind: AtomicFlagKind; clipId: string }) 
 const CompoundFlag = ({
   kind,
   clipId,
+  numeral,
 }: {
+  numeral?: NumeralPennantNumber
   kind: 'ap-h' | 'ap-a' | 'ap-numeral' | 'n-h' | 'n-a'
   clipId: string
 }) => {
@@ -342,9 +345,11 @@ const CompoundFlag = ({
         <AtomicFlag kind={top} clipId={`${clipId}-top`} />
       </g>
       <g transform="translate(45 60) scale(.5)">
-        <AtomicFlag kind={bottom} clipId={`${clipId}-bottom`} />
+        {kind === 'ap-numeral' && numeral
+          ? <NumeralPennant number={numeral} clipId={clipId + '-bottom'} />
+          : <AtomicFlag kind={bottom} clipId={clipId + '-bottom'} />}
       </g>
-      {kind === 'ap-numeral' ? (
+      {kind === 'ap-numeral' && !numeral ? (
         <g aria-hidden="true">
           <circle cx="150" cy="96" r="21" fill="#0b2942" />
           <text x="150" y="101" textAnchor="middle" fill="#fff" fontSize="14" fontWeight="900">
@@ -391,7 +396,7 @@ const courseChangeKinds = new Set<FlagArtworkKind>([
   'c-longer',
 ])
 
-export function FlagArtwork({ kind, label, compact = false }: FlagArtworkProps) {
+export function FlagArtwork({ kind, label, numeral, compact = false }: FlagArtworkProps) {
   const clipId = useId().replaceAll(':', '')
 
   return (
@@ -405,6 +410,7 @@ export function FlagArtwork({ kind, label, compact = false }: FlagArtworkProps) 
       >
         {compoundKinds.has(kind) ? (
           <CompoundFlag
+            numeral={numeral}
             kind={kind as 'ap-h' | 'ap-a' | 'ap-numeral' | 'n-h' | 'n-a'}
             clipId={clipId}
           />

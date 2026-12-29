@@ -9,9 +9,9 @@ import {
 } from './content'
 
 describe('教材データ', () => {
-  it('77問すべてに一意なIDと有効な正解を持つ', () => {
-    expect(quizQuestions).toHaveLength(77)
-    expect(new Set(quizQuestions.map((question) => question.id)).size).toBe(77)
+  it('88問すべてに一意なIDと有効な正解を持つ', () => {
+    expect(quizQuestions).toHaveLength(88)
+    expect(new Set(quizQuestions.map((question) => question.id)).size).toBe(88)
 
     for (const question of quizQuestions) {
       expect(question.choices.length).toBeGreaterThanOrEqual(2)
@@ -34,7 +34,7 @@ describe('教材データ', () => {
 
   it('基本26パターンと追加信号5種を各1問で確認できる', () => {
     const signalQuestionFlagIds = quizQuestions
-      .filter((question) => question.category === 'signal')
+      .filter((question) => question.category === 'signal' && question.id.startsWith('q-'))
       .map((question) => question.flagId)
 
     expect(signalQuestionFlagIds).toHaveLength(allSignals.length)
@@ -98,4 +98,30 @@ describe('教材データ', () => {
       learnerFacingPrompts.filter((prompt) => /規則\s*\d|part\s*2/i.test(prompt)),
     ).toEqual([])
   })
+})
+
+it('同じ三角形への進入でもU旗と黒旗の再出走、Z旗とI旗併用の処置を区別する', () => {
+  function answer(id: string) {
+    const q = quizQuestions.find(item => item.id === id)!
+    return q.choices[q.correctIndex]
+  }
+  expect(answer('start-u-recall')).toContain('再出走できる')
+  expect(answer('q-black-after-recall')).toContain('再出走しない')
+  expect(answer('start-zi')).toMatch(/延長線.*20%/)
+  expect(answer('zone-unknown')).toContain('決められない')
+  expect(answer('pass-low')).toBe('最初はA艇、並んだらB艇')
+  expect(answer('pass-high')).toBe('どちらの時点でもA艇')
+})
+
+it('北風で交差する艇と横風で並ぶ艇のタックが、船首方位と矛盾しない', () => {
+  const diagrams = quizQuestions.flatMap(q => [q.diagram, q.earlier?.diagram])
+  for (const diagram of diagrams) {
+    if (!diagram) continue
+    const from = { north: 0, east: 90, south: 180, west: 270 }[diagram.windDirection]
+    for (const boat of diagram.boats) {
+      const relative = (from - boat.heading + 360) % 360
+      expect(relative).not.toBe(0)
+      if (relative !== 180) expect(boat.tack).toBe(relative < 180 ? 'starboard' : 'port')
+    }
+  }
 })

@@ -1,3 +1,4 @@
+import { FlagSound } from './SoundExample'
 import { useState } from 'react'
 import {
   allSignals,
@@ -53,6 +54,7 @@ const SignalRows = ({ signals }: { signals: RaceSignal[] }) => (
           ) : null}
           <details>
             <summary>補足と規則番号</summary>
+            <FlagSound id={signal.id} />
             <p>{signal.detail}</p>
             <p className="formal-reference">{signal.reference}</p>
           </details>

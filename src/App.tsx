@@ -5,6 +5,8 @@ import { RuleLibrary } from './components/RuleLibrary'
 import { SignalLibrary } from './components/SignalLibrary'
 import { StartSequenceTrainer } from './components/StartSequenceTrainer'
 import { TeamChallenge } from './components/TeamChallenge'
+import { boatDrill, startDrill } from './data/decisionCases'
+import { questionsById } from './domain/practicePairs'
 import { getCourse, type LearningCourse } from './data/courses'
 import {
   RULESET,
@@ -15,6 +17,7 @@ import {
   type SkillId,
 } from './data/content'
 import {
+  arrangeChoices,
   completeDiagnostic,
   createEmptyProgress,
   getDashboardStats,
@@ -52,6 +55,7 @@ interface SessionConfig {
   diagnostic?: boolean
   shared?: boolean
   fixedSeed?: string
+  questionIds?: string[]
   challengeCode?: string
   shareUrl?: string
 }
@@ -148,7 +152,9 @@ export default function App() {
     setSessionId((id) => id + 1)
     setSessionConfig(config)
     setSessionQuestions(
-      config.shared && config.skills
+      config.questionIds
+        ? arrangeChoices(questionsById(config.questionIds), seed)
+        : config.shared && config.skills
         ? selectTeamChallengeQuestions(quizQuestions, {
             skills: config.skills,
             size: config.size,
@@ -205,6 +211,7 @@ export default function App() {
       label: course.title,
       size: course.questionCount,
       skills: course.skills,
+      questionIds: course.id === 'start-line' ? startDrill : undefined,
     })
 
   const openTeamChallenge = (code?: string) => {
@@ -303,6 +310,10 @@ export default function App() {
             stats={stats}
             onStart={() => startPractice()}
             onIntermediate={startIntermediate}
+            onCompare={() => beginSession({
+              label: '追い越しと回航｜2つの時点で判断', size: boatDrill.length,
+              questionIds: boatDrill, reasoningOrder: 'decide-first',
+            })}
             onDiagnostic={startDiagnostic}
             onNavigate={navigate}
             onStartSequence={() => {
@@ -335,6 +346,9 @@ export default function App() {
             progress={progress}
             stats={stats}
             onStart={() => startPractice()}
+            onReview={ids => beginSession({
+              label: '記録から復習', size: ids.length, questionIds: ids, reasoningOrder: 'decide-first',
+            })}
           />
         ) : null}
         {page === 'team' ? (
@@ -359,6 +373,7 @@ export default function App() {
             reasoningOrder={sessionConfig.reasoningOrder}
             shareUrl={sessionConfig.shareUrl}
             onFinish={finishSession}
+            retryLabel={sessionConfig.questionIds ? '同じ問題を解き直す' : undefined}
             onRetry={() => beginSession(sessionConfig, true)}
           />
         ) : null}
@@ -415,6 +430,7 @@ interface HomePageProps {
   stats: ReturnType<typeof getDashboardStats>
   onStart: () => void
   onIntermediate: () => void
+  onCompare: () => void
   onDiagnostic: () => void
   onNavigate: (page: 'learn' | 'signals' | 'rules') => void
   onStartSequence: () => void
@@ -426,6 +442,7 @@ function HomePage({
   stats,
   onStart,
   onIntermediate,
+  onCompare,
   onDiagnostic,
   onNavigate,
   onStartSequence,
@@ -452,7 +469,10 @@ function HomePage({
             <p>登録不要・記録はこの端末だけに保存</p>
           </div>
           <button type="button" className="hero__intermediate" onClick={onIntermediate}>
-            基本が分かる人へ：中級ケースを5問で判定 <span aria-hidden="true">→</span>
+            中級ケースを5問で判定 <span aria-hidden="true">→</span>
+          </button>
+          <button type="button" className="hero__intermediate" onClick={onCompare}>
+            追い越しと回航を図で比べる（5問） <span aria-hidden="true">→</span>
           </button>
         </div>
         <aside className="hero__status" aria-label="学習状況">
@@ -550,16 +570,23 @@ interface ProgressPageProps {
   progress: LearningProgress
   stats: ReturnType<typeof getDashboardStats>
   onStart: () => void
+  onReview: (ids: string[]) => void
 }
 
-function ProgressPage({ progress, stats, onStart }: ProgressPageProps) {
+function ProgressPage({ progress, stats, onStart, onReview }: ProgressPageProps) {
   const skillStats = getSkillStats(progress, quizQuestions)
-  const weakQuestions = quizQuestions
-    .filter((question) => {
-      const record = progress.answers[question.id]
-      return record && record.correct / record.attempts < 0.8
-    })
-    .slice(0, 5)
+  const now = Date.now()
+  const weakQuestions = quizQuestions.flatMap(question => {
+    const record = progress.answers[question.id]
+    if (!record?.attempts) return []
+    const due = Date.parse(record.dueAt) <= now
+    const reason = due ? '復習時期'
+      : record.correctStreak === 0 ? '再確認'
+      : record.correct / record.attempts < 0.8 ? '結論を復習'
+      : (record.observationCorrect ?? 0) < (record.observationAttempts ?? 0) && record.correctStreak < 2
+        ? '根拠を復習' : ''
+    return reason ? [{ question, record, reason, due }] : []
+  }).sort((a, b) => Number(b.due) - Number(a.due) || b.record.lastAnswered.localeCompare(a.record.lastAnswered))
 
   return (
     <section className="page-section progress-page" aria-labelledby="progress-title">
@@ -602,15 +629,18 @@ function ProgressPage({ progress, stats, onStart }: ProgressPageProps) {
 
       <div className="weak-list">
         <h2>もう一度見る問題</h2>
+        {weakQuestions.length > 0 && <button type="button" className="button button--ink"
+          onClick={() => onReview(weakQuestions.slice(0, 5).map(({ question }) => question.id))}>
+          上から{Math.min(5, weakQuestions.length)}問を復習
+        </button>}
         {weakQuestions.length > 0 ? (
           <ol>
-            {weakQuestions.map((question) => {
-              const record = progress.answers[question.id]
+            {weakQuestions.map(({ question, reason }) => {
               return (
                 <li key={question.id}>
-                  <span>{question.category === 'signal' ? '信号旗' : 'ルール'}</span>
-                  <p>{question.prompt}</p>
-                  <strong>{record ? Math.round((record.correct / record.attempts) * 100) : 0}%</strong>
+                  <span>{reason}</span>
+                  <p>{question.reviewTitle ?? question.prompt}</p>
+                  <button type="button" className="cue-button" onClick={() => onReview([question.id])}>解く</button>
                 </li>
               )
             })}
@@ -618,7 +648,7 @@ function ProgressPage({ progress, stats, onStart }: ProgressPageProps) {
         ) : (
           <div className="empty-log">
             <p>まだ復習問題はありません。</p>
-            <small>間違えた問題がここに並び、次の練習で優先されます。</small>
+            <small>復習期限が来た問題や、根拠を誤った問題、推測で答えた問題がここに並びます。</small>
           </div>
         )}
       </div>

@@ -87,7 +87,7 @@ export const ruleChanges: RuleChange[] = [
     title: 'ゾーンへ入った順と、ゾーン内のタックが重要',
     quick: '先にゾーンへ入った艇と、ゾーン内でタックした艇の関係を明確にした。',
     before: '「重なりあり／クリア・アヘッド」の分岐が複数の条文に分かれ、タック後の関係も読み取りにくかった。',
-    now: '重なりがなければ、先にゾーンへ達した艇がマークルームを得る形に整理。ポート回りの風上マークのゾーン内で、ポートからスターボードへタックした艇には新たな制限がかかる。',
+    now: '重なりがなければ、先にゾーンへ達した艇がマークルームを得る形に整理。左に見て回るマークのゾーン内でポートからスターボードへ風位を越えたら、相手がタックせずにマークをかわせるか、いつからスターボードかを確認する。',
     onWater: '3艇身の円へ入る瞬間を声に出して共有する。レイライン直前のポート・タック進入は、早めに安全な選択へ切り替える。',
   },
   {
@@ -139,6 +139,6 @@ export const ruleEvolutionSources: RuleSource[] = [
     id: 'jsaf-rules',
     label: 'JSAF / 規則・規定',
     description: '日本語版、変更点・修正点、正誤表',
-    url: 'https://www.jsaf.or.jp/hp/about/committee/rule/rule-reg',
+    url: 'https://www.jsaf.or.jp/racing-rules/rule-reg/',
   },
 ]

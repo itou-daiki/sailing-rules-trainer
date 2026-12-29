@@ -243,9 +243,10 @@ export const recordAnswer = (
     observationAttempts: 0,
     observationCorrect: 0,
   }
-  const correctStreak = isCorrect ? previous.correctStreak + 1 : 0
+  const reasoned = isCorrect && observationCorrect !== false
+  const correctStreak = reasoned && confidence !== 'guess' ? previous.correctStreak + 1 : 0
   const intervalByStreak = [0, 1, 3, 7, 14, 30]
-  const interval = isCorrect
+  const interval = reasoned
     ? confidence === 'guess'
       ? 1
       : (intervalByStreak[Math.min(correctStreak, intervalByStreak.length - 1)] ?? 1)
@@ -267,7 +268,7 @@ export const recordAnswer = (
           [confidence]: previous.confidenceCounts[confidence] + 1,
         },
         highConfidenceErrors:
-          previous.highConfidenceErrors + (!isCorrect && confidence === 'sure' ? 1 : 0),
+          previous.highConfidenceErrors + (!reasoned && confidence === 'sure' ? 1 : 0),
         observationAttempts:
           (previous.observationAttempts ?? 0) + (observationCorrect === undefined ? 0 : 1),
         observationCorrect:
@@ -327,7 +328,7 @@ const weaknessScore = (
     observationAttempts === 0 ? 1 : (record.observationCorrect ?? 0) / observationAttempts
   const observationPenalty = (1 - observationAccuracy) * 70
   const mastery = accuracy * 100 + Math.min(record.correctStreak, 4) * 24
-  return (due ? -10_000 : 0) + mastery - confidencePenalty - observationPenalty + tieBreak
+  return (due ? -30_000 : 0) + mastery - confidencePenalty - observationPenalty + tieBreak
 }
 
 const rankQuestions = (
@@ -340,6 +341,49 @@ const rankQuestions = (
     (first, second) =>
       weaknessScore(first, progress, seed, now) - weaknessScore(second, progress, seed, now),
   )
+
+// Balance each group of equally sized choices. A team code fixes both orders,
+// while a private retry can change them without changing the question IDs.
+export const arrangeChoices = (questions: QuizQuestion[], seed: string): QuizQuestion[] => {
+  const bags = new Map<string, number[]>()
+  function order(id: string, part: string, choices: string[], correct: number) {
+    const key = part + choices.length
+    const indexes = choices.map((_, index) => index)
+    let bag = bags.get(key)
+    if (!bag?.length) {
+      bag = [...indexes]
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = stringHash(`${seed}:${id}:${part}:${i}`) % (i + 1)
+        const temp = bag[i]!
+        bag[i] = bag[j]!
+        bag[j] = temp
+      }
+      bags.set(key, bag)
+    }
+    const position = bag.pop()!
+    indexes[correct] = position
+    indexes[position] = correct
+    return { indexes, position }
+  }
+
+  return questions.map(question => {
+    const { indexes, position } = order(question.id, 'decision', question.choices, question.correctIndex)
+    const item = { ...question, choices: indexes.map(i => question.choices[i]!), correctIndex: position }
+    const feedback = question.choiceFeedback
+    if (feedback) item.choiceFeedback = indexes.map(i => feedback[i]!)
+    const check = question.observation
+    if (check) {
+      const evidence = order(question.id, 'evidence', check.choices, check.correctIndex)
+      item.observation = {
+        ...check,
+        choices: evidence.indexes.map(i => check.choices[i]!),
+        feedback: evidence.indexes.map(i => check.feedback[i]!),
+        correctIndex: evidence.position,
+      }
+    }
+    return item
+  })
+}
 
 export const selectPracticeQuestions = (
   questions: QuizQuestion[],
@@ -378,11 +422,11 @@ export const selectPracticeQuestions = (
       const skillQuestions = candidates.filter((question) => question.skill === skill.id)
       return rankQuestions(skillQuestions, createEmptyProgress(), seed, now).slice(0, 1)
     })
-    return selected.slice(0, size)
+    return arrangeChoices(selected.slice(0, size), seed)
   }
 
   const ranked = rankQuestions(candidates, progress, seed, now)
-  if (category || skills || size < 2) return ranked.slice(0, size)
+  if (category || skills || size < 2) return arrangeChoices(ranked.slice(0, size), seed)
 
   const firstSignal = ranked.find((question) => question.category === 'signal')
   const firstRule = ranked.find((question) => question.category === 'rule')
@@ -394,7 +438,7 @@ export const selectPracticeQuestions = (
     if (selected.length >= size) break
     if (!selected.some((item) => item.id === question.id)) selected.push(question)
   }
-  return selected
+  return arrangeChoices(selected, seed)
 }
 
 export const selectTeamChallengeQuestions = (

@@ -2347,7 +2347,6 @@ a {
 }
 
 .scenario-board__wind-label,
-.scenario-board__boat-label,
 .scenario-board__boat-id {
   font-family: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", sans-serif;
   fill: var(--navy);
@@ -2374,9 +2373,14 @@ a {
   font-weight: 900;
 }
 
-.scenario-board__boat-label {
-  font-size: 3.6px;
-  font-weight: 800;
+.scenario-board__key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-bottom: 6px;
+  color: var(--ink);
+  font-size: 15px;
 }
 
 .scenario-board__guide {
@@ -2428,6 +2432,36 @@ a {
   margin: 0 auto;
   padding-top: 12vh;
   text-align: center;
+}
+
+.answer-review {
+  margin-top: 28px;
+  text-align: left;
+  font-size: clamp(15px, 1.3vw, 17px);
+  line-height: 1.7;
+}
+
+.answer-review h2 {
+  font-size: 17px;
+}
+
+.answer-review details {
+  border-bottom: 1px solid var(--line);
+}
+
+.answer-review summary {
+  padding: 12px 0;
+  color: var(--sea);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.answer-review details[open] summary {
+  margin-bottom: 12px;
+}
+
+.answer-review svg {
+  max-width: 100%;
 }
 
 .result-score {

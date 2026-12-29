@@ -89,24 +89,14 @@ export function ScenarioBoard({ boatClass, diagram }: ScenarioBoardProps) {
             <path d="M0 5v8" stroke="#0b2942" />
           </g>
         ) : null}
-        {diagram.boats.map((boat) => {
-          const labelOnLeft = boat.x > 55 || (boat.x >= 45 && boat.x <= 55 && boat.id === 'B')
-          return (
-            <g key={boat.id}>
-              <Boat boat={boat} boatClass={boatClass} />
-              <text
-                x={boat.x + (labelOnLeft ? -12 : 12)}
-                y={boat.y + 2}
-                textAnchor={labelOnLeft ? 'end' : 'start'}
-                className="scenario-board__boat-label"
-              >
-                {boat.label}
-              </text>
-            </g>
-          )
-        })}
+        {diagram.boats.map(boat => (
+          <Boat key={boat.id} boat={boat} boatClass={boatClass} />
+        ))}
       </svg>
       <figcaption>
+        <div className="scenario-board__key">
+          {diagram.boats.map(boat => <strong key={boat.id}>{boat.id}艇 {boat.label}</strong>)}
+        </div>
         <span>{boatClass}モデル</span>
         <span>ポートタック（赤い縁）：帆は右舷側</span>
         <span>スターボードタック（青い縁）：帆は左舷側</span>

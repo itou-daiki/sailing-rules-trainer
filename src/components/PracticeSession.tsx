@@ -46,8 +46,16 @@ export function PracticeSession({
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
   const [confidence, setConfidence] = useState<Confidence | null>(null)
   const [observationIndex, setObservationIndex] = useState<number | null>(null)
-  const [observationCorrectCount, setObservationCorrectCount] = useState(0)
-  const [correctCount, setCorrectCount] = useState(0)
+  const [answers, setAnswers] = useState<Array<{
+    item: QuizQuestion
+    choice: number
+    observed: number | null
+    certainty: Confidence
+  }>>([])
+  const correctCount = answers.filter(({ item, choice }) => choice === item.correctIndex).length
+  const observationCorrectCount = answers.filter(({ item, observed }) =>
+    item.observation && observed === item.observation.correctIndex,
+  ).length
   const [missedSkills, setMissedSkills] = useState<SkillId[]>([])
   const [finished, setFinished] = useState(false)
   const [shareStatus, setShareStatus] = useState('')
@@ -175,6 +183,37 @@ export function PracticeSession({
             <p>順位は作りません。違う考えを見つけることが、この練習の成果です。</p>
           </aside>
         ) : null}
+        <section className="answer-review" aria-label="問題ごとの振り返り">
+          <h2>答えと理由を見直す</h2>
+          {answers.map(({ item, choice, observed, certainty }, index) => {
+            const evidence = item.observation
+            const artwork = item.flagId ? getSignal(item.flagId) : undefined
+            const label = confidenceOptions.find(option => option.id === certainty)?.label
+            return (
+              <details key={item.id}>
+                <summary>
+                  第{index + 1}問 {choice === item.correctIndex ? '結論は正解' : '結論を復習'}
+                  {evidence && (observed === evidence.correctIndex ? '・判断材料は正解' : '・判断材料を復習')}
+                  {certainty === 'guess' && '（推測）'}
+                </summary>
+                <strong>{item.prompt}</strong>
+                {artwork && <FlagArtwork kind={artwork.artwork} label={artwork.name} />}
+                {item.diagram && <ScenarioBoard boatClass={boatClass} diagram={item.diagram} />}
+                <p>あなたの答え {item.choices[choice]}（{label}）</p>
+                {choice !== item.correctIndex && <p>正解 {item.choices[item.correctIndex]}</p>}
+                {evidence && observed !== null && (
+                  <>
+                    <p>選んだ判断材料 {evidence.choices[observed]}</p>
+                    {observed !== evidence.correctIndex && <p>正しい判断材料 {evidence.choices[evidence.correctIndex]}</p>}
+                    <p>{evidence.feedback[observed]}</p>
+                  </>
+                )}
+                <p><strong>{item.conclusion}</strong></p>
+                <p>{item.formal}</p>
+              </details>
+            )
+          })}
+        </section>
         <div className="button-row">
           {!diagnostic ? (
             <button type="button" className="button button--ink" onClick={onRetry}>
@@ -207,7 +246,9 @@ export function PracticeSession({
     const correct = selectedIndex === question.correctIndex
     const observedCorrect = !observation || observationIndex === observation.correctIndex
     setConfidence(value)
-    if (correct) setCorrectCount((count) => count + 1)
+    setAnswers(previous => [...previous, {
+      item: question, choice: selectedIndex, observed: observationIndex, certainty: value,
+    }])
     if (!correct || !observedCorrect) {
       setMissedSkills((skills) =>
         skills.includes(question.skill) ? skills : [...skills, question.skill],
@@ -225,9 +266,6 @@ export function PracticeSession({
   const selectObservation = (choiceIndex: number) => {
     if (!observation || observationIndex !== null) return
     setObservationIndex(choiceIndex)
-    if (choiceIndex === observation.correctIndex) {
-      setObservationCorrectCount((count) => count + 1)
-    }
   }
 
   const moveNext = () => {

@@ -38,5 +38,6 @@ describe('ScenarioBoard', () => {
 
     expect(screen.getByRole('img', { name: /防波堤/ })).toBeInTheDocument()
     expect(screen.getByText('防波堤')).toBeInTheDocument()
+    expect(screen.getByText('A艇 内側艇').closest('figcaption')).toHaveTextContent('B艇 外側艇')
   })
 })

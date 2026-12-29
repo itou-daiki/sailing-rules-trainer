@@ -120,6 +120,11 @@ describe('PracticeSession', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '結果を見る' }))
     expect(onComplete).toHaveBeenCalledWith(1, 1, ['right-of-way'])
+    fireEvent.click(screen.getByText(/第1問.*結論は正解.*判断材料を復習/))
+    expect(screen.getByText('選んだ判断材料 同一タック')).toBeVisible()
+    expect(screen.getByText('正しい判断材料 反対タック')).toBeVisible()
+    expect(screen.getByText('あなたの答え A艇（自信あり）')).toBeVisible()
+    expect(onAnswer).toHaveBeenCalledTimes(1)
   })
 
   it('中級ケースでは先に結論を固定し、その後に根拠を問う', () => {

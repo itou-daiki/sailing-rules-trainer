@@ -58,3 +58,26 @@ it('追い越しと規則17の応用は、同じ現在図に対して重なる�
   }
   expect(answers.size).toBe(3)
 })
+
+it('延期と中止の各例から、降下1分後の目視記録だけが違う3問に進める', () => {
+  for (const id of ['q-ap-meaning', 'q-n-abandoned']) {
+    const cases = compareWith(questionsById([id])[0]!)
+    expect(cases).toHaveLength(3)
+    expect(new Set(cases.map(q => q.prompt)).size).toBe(1)
+    expect(new Set(cases.map(q => q.choices[q.correctIndex])).size).toBe(3)
+    for (const q of cases) {
+      expect(q.formal).toMatch(/レース信号.*規則26/)
+      expect(q.observation).toBeDefined()
+    }
+  }
+})
+
+it('通常手順の全6通りで準備旗を引き継ぎ、U・黒旗に個別リコールを続けない', async () => {
+  const { startDrillFor } = await import('../data/decisionCases')
+  for (const prep of ['p', 'i', 'z', 'zi', 'u', 'black'] as const) {
+    const qs = questionsById(startDrillFor(prep))
+    expect(qs[1]?.flagId).toBe(prep === 'zi' ? 'z' : prep)
+    expect(qs[4]?.flagId).toBe(['black', 'u'].includes(prep) ? prep : 'x')
+    expect(qs.map(q => q.id).slice(2, 4)).toEqual(['start-minute', 'start-silent'])
+  }
+})

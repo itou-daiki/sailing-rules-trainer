@@ -284,3 +284,30 @@ it('比較の出題順は固定せず、同じ種で出題と正答の対応を�
   }
   expect(firstIds.size).toBe(3)
 })
+
+it('直前2問の正答位置が同じでも3問目の結論・根拠は一意に決まらない', () => {
+  const sets = Array.from({ length: 192 }, (_, i) =>
+    selectTeamChallengeQuestions(quizQuestions, { skills: ['mark-room'], size: 6, seed: 'set-' + i }))
+  for (const part of ['decision', 'evidence']) {
+    const next = new Map<string, Set<number>>()
+    for (const items of sets) {
+      const positions = items.map(q => part === 'decision' ? q.correctIndex : q.observation!.correctIndex)
+      const prefix = positions.slice(0, 2).join('')
+      if (!next.has(prefix)) next.set(prefix, new Set())
+      next.get(prefix)!.add(positions[2]!)
+    }
+    for (const prefix of ['01', '10', '20', '02', '12', '21']) {
+      expect(next.get(prefix)?.size, part + prefix).toBe(3)
+    }
+  }
+})
+
+it('同じ6問の再挑戦では前の位置を引き継がず、設問の順と根拠の文を保つ', () => {
+  const first = selectTeamChallengeQuestions(quizQuestions, { skills: ['mark-room'], size: 6, seed: 'MR-J7GV45' })
+  const items = first.map(q => quizQuestions.find(source => source.id === q.id)!)
+  const retry = arrangeChoices(items, 'new-round', true)
+  expect(retry.map(q => q.id)).toEqual(first.map(q => q.id))
+  expect(retry.map(q => q.correctIndex)).not.toEqual(first.map(q => q.correctIndex))
+  const facts = (qs: typeof first) => qs.map(q => q.observation!.choices[q.observation!.correctIndex])
+  expect(facts(retry)).toEqual(facts(first))
+})

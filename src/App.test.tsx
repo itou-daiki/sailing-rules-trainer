@@ -23,11 +23,12 @@ it('部活チャレンジの解説を読み、同じ6問を未回答の状態か
     fireEvent.click(choices.getAllByRole('button')[0]!)
     const confidence = within(screen.getByRole('group', { name: /自信がありますか/ }))
     fireEvent.click(confidence.getAllByRole('button')[0]!)
-    expect(screen.getByRole('status')).toHaveTextContent('端末に保存できません')
-    expect(screen.getByText('見るポイント')).toBeVisible()
-    expect(choices.getAllByRole('button')[0]).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: i === 6 ? '結果を見る' : '次の問題へ' }))
+    expect(screen.queryByText('見るポイント')).toBeNull()
+    if (i < 6) expect(screen.getByLabelText((i + 1) + '問目、全6問')).toBeVisible()
   }
+  expect(screen.getByRole('status')).toHaveTextContent('端末に保存できません')
+  fireEvent.click(screen.getByText(/第1問/))
+  expect(within(screen.getByText(/第1問/).parentElement!).getByText(/あなたの答え/)).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '同じ6問を解き直す' }))
   expect(screen.queryByLabelText('1問目、全6問')).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(first)
@@ -52,4 +53,65 @@ it('時系列で5問を解き、推測した1問を同じ場面からやり直�
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/音がありません/)
   expect(screen.queryByText('結果を見る')).toBeNull()
   expect(screen.queryByRole('button', { pressed: true })).toBeNull()
+})
+
+const chooseFirst = (name: string) =>
+  fireEvent.click(within(screen.getByRole('group', { name })).getAllByRole('button')[0]!)
+
+it('黒旗の時系列から同じ準備旗の5問へ進む', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  render(<App />)
+  fireEvent.change(screen.getByLabelText('準備信号'), { target: { value: 'black' } })
+  fireEvent.click(screen.getByRole('button', { name: /スタート信号を練習/ }))
+  await screen.findByLabelText('1問目、全5問')
+  chooseFirst('選択肢')
+  fireEvent.click(screen.getByText('自信あり'))
+  fireEvent.click(screen.getByText('次の問題へ'))
+  expect(screen.getByRole('img', { name: '黒旗の図' })).toBeVisible()
+})
+
+it('絞り込んだ安全信号だけを練習し、閉じると同じ一覧に戻る', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  window.history.replaceState(null, '', '#/signals')
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: /安全/ }))
+  fireEvent.click(document.querySelector('.page-section .button--ink')!)
+  await screen.findByLabelText(/1問目、全/)
+  expect(screen.getByLabelText('1問目、全2問')).toBeVisible()
+  expect(screen.getByRole('img', { name: /[YV]旗の図/ })).toBeVisible()
+  fireEvent.click(screen.getByText('練習を閉じる'))
+  expect(await screen.findByRole('button', { name: /安全/, pressed: true })).toBeVisible()
+})
+
+it('部活の判定を途中で開き直しても問題・順序・得点を守り、記録から次の答えが漏れない', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  const data = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+  })
+  window.history.replaceState(null, '', '#/team?code=MR-J7GV45')
+  const view = render(<App />)
+  fireEvent.click(screen.getByText('一人で回答を始める'))
+  await screen.findByLabelText('1問目、全6問')
+  expect(screen.queryByText('見る')).toBeNull()
+  chooseFirst('選択肢')
+  chooseFirst('判断材料の選択肢')
+  expect(document.querySelector('.is-correct,.is-wrong')).toBeNull()
+  fireEvent.click(screen.getByText('推測'))
+  const order = screen.getByRole('group', { name: '選択肢' }).textContent
+  expect(window.localStorage.getItem('sailing-trainer:progress:v2')).toBeNull()
+  view.unmount()
+  render(<App />)
+  expect(screen.getByLabelText('2問目、全6問')).toBeVisible()
+  expect(screen.getByRole('group', { name: '選択肢' })).toHaveTextContent(order!)
+  for (let i = 1; i < 6; i++) {
+    chooseFirst('選択肢')
+    chooseFirst('判断材料の選択肢')
+    fireEvent.click(screen.getByText('推測'))
+  }
+  expect(screen.getByText('一人で考える時間は、ここまで')).toBeVisible()
+  const { answers } = JSON.parse(window.localStorage.getItem('sailing-trainer:progress:v2')!)
+  expect(Object.keys(answers)).toHaveLength(6)
+  expect(Object.values(answers).every(a => (a as { attempts: number }).attempts === 1)).toBe(true)
 })

@@ -105,8 +105,8 @@ export function BeginnerRuleGuide({
       <ol className="beginner-checks">
         <li>
           <span>CHECK 1</span>
-          <strong>帆は左右どちら側？</strong>
-          <p>帆が右ならポート、左ならスターボード。まずタックを決めます。</p>
+          <strong>風上はどちらの舷？</strong>
+          <p>船首を向き、風上が左舷ならポート、右舷ならスターボードです。</p>
         </li>
         <li>
           <span>CHECK 2</span>
@@ -123,11 +123,11 @@ export function BeginnerRuleGuide({
       <div className="tack-reader">
         <div className="tack-reader__copy">
           <span>最初のコツ</span>
-          <h3>タック名は、帆がある側と反対</h3>
+          <h3>船首と風の矢印を見る</h3>
           <p>
-            艇がどちらから来たかではなく、メインセールとブームが艇のどちら側にあるかを見ます。ジブだけでは決めません。
+            この図では風が来る側が風上です。真追手やバイ・ザ・リーではメインセールがある側を風下とします。
           </p>
-          <p className="tack-reader__memory">右の帆＝ポート ／ 左の帆＝スターボード</p>
+          <p className="tack-reader__memory">左舷が風上＝ポート<br />右舷が風上＝スターボード</p>
           <fieldset className="boat-class-switch">
             <legend>表示する艇</legend>
             <div className="boat-class-switch__buttons">

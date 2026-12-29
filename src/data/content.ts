@@ -117,7 +117,8 @@ export interface QuizQuestion {
   prompt: string
   context?: string
   reviewTitle?: string
-  comparison?: 'proper-course'
+  comparison?: 'proper-course' | 'restart'
+  events?: { time: string; text: string; flag?: 'ap' | 'n' }[]
   choices: string[]
   correctIndex: number
   conclusion: string
@@ -190,7 +191,7 @@ export const skillDefinitions: SkillDefinition[] = [
 export const RULESET = {
   edition: 'RRS 2025–2028',
   currentThrough: 'JSAF正誤表-5（2026年5月30日）',
-  checkedAt: '2026年12月29日',
+  checkedAt: '2026年12月30日',
   officialUrl: 'https://www.sailing.org/document/2025-2028-rrs-with-changes-and-corrections/',
   jsafUrl: 'https://www.jsaf.or.jp/racing-rules/rule-reg/',
 } as const
@@ -309,7 +310,7 @@ export const raceSignals: RaceSignal[] = [
     stage: 'スタート',
     summary: '個別リコール。',
     sailorAction: '自艇が対象か確認し、対象なら戻って正しくスタートする。',
-    detail: '音響信号とともに掲揚される。旗が下りるまで待つ、という意味ではない。',
+    detail: '1声で掲揚。ゼネラル・リコール、U旗、黒旗の場合は個別リコールを適用しない。',
     reference: '規則29.1',
   },
   {
@@ -331,7 +332,7 @@ export const raceSignals: RaceSignal[] = [
     stage: 'レース中',
     summary: '進行中のレースを中止する。',
     sailorAction: 'スタート・エリアへ戻り、次の信号を待つ。',
-    detail: '追加の旗と組み合わせると、その日の予定全体に関する意味が加わる。',
+    detail: '単独のN旗は降下の1分後に予告するのが原則。その時に延期・再中止なら予告は出ない。H旗やA旗との組み合わせは別に読む。',
     reference: 'レース信号：中止信号',
   },
   {
@@ -559,9 +560,9 @@ export const coreRules: CoreRule[] = [
     id: 'r10',
     number: '10',
     title: '反対タック',
-    takeaway: '帆が右側にあるポート艇が、帆が左側にあるスターボード艇を避ける。',
-    example: 'A艇の帆が右、B艇の帆が左なら、A艇が早めに進路を変えてB艇を避ける。',
-    lookFor: ['両艇のブームがどちら側か', '風を受けている側が同じか違うか'],
+    takeaway: 'ポートタック艇がスターボードタック艇を避ける。',
+    example: '交差するA艇の風上側が左舷、B艇は右舷なら、A艇が早めに進路を変えてB艇を避ける。',
+    lookFor: ['船首を向いたときの左右と風向', '風上側が同じか違うか'],
     caution: '「右から来た艇」ではなく、タックで判断する。',
   },
   {
@@ -1071,7 +1072,7 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'right-of-way',
     difficulty: 1,
-    prompt: 'A艇はポートタック、B艇はスターボードタック。衝突コースです。避けるのは？',
+    prompt: '2艇がこのまま進むと衝突します。先に相手を避けるのは？',
     choices: ['A艇', 'B艇', '両艇が同じだけ避ける'],
     correctIndex: 0,
     conclusion: 'ポートタックのA艇が、スターボードタックのB艇を避けます。',
@@ -1089,9 +1090,10 @@ export const quizQuestions: QuizQuestion[] = [
     },
     diagram: {
       windDirection: 'north',
+      positionDescription: '左のA艇は右上へ、右のB艇は左上へ進む。',
       boats: [
-        { id: 'A', label: 'ポート', x: 30, y: 62, heading: 42, tack: 'port' },
-        { id: 'B', label: 'スターボード', x: 70, y: 62, heading: -42, tack: 'starboard' },
+        { id: 'A', label: '右上へ', x: 30, y: 62, heading: 42, tack: 'port' },
+        { id: 'B', label: '左上へ', x: 70, y: 62, heading: -42, tack: 'starboard' },
       ],
     },
   },
@@ -1100,7 +1102,7 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'right-of-way',
     difficulty: 1,
-    prompt: '同じタックで横に重なっています。A艇は風上、B艇は風下。避けるのは？',
+    prompt: '2艇が図の向きで並走しています。相手を避けるのは？',
     choices: ['A艇', 'B艇', '後から重なった艇'],
     correctIndex: 0,
     conclusion: '風上側のA艇が、風下側のB艇を避けます。',
@@ -1118,9 +1120,10 @@ export const quizQuestions: QuizQuestion[] = [
     },
     diagram: {
       windDirection: 'east',
+      positionDescription: '2艇とも上へ進む。右のA艇の船首が左のB艇より約5分の1艇身先。',
       boats: [
-        { id: 'A', label: '風上', x: 64, y: 48, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '風下', x: 36, y: 52, heading: 0, tack: 'starboard' },
+        { id: 'A', label: '右の艇', x: 64, y: 48, heading: 0, tack: 'starboard' },
+        { id: 'B', label: '左の艇', x: 36, y: 52, heading: 0, tack: 'starboard' },
       ],
     },
   },
@@ -1129,7 +1132,7 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'right-of-way',
     difficulty: 1,
-    prompt: '同じタックで、A艇はB艇の完全に後ろです。避けるのは？',
+    prompt: '同じ針路を進む2艇です。相手を避けるのは？',
     choices: ['前のB艇', '後ろのA艇', '風上側に近い艇'],
     correctIndex: 1,
     conclusion: 'クリア・アスターンのA艇が、前のB艇を避けます。',
@@ -1147,9 +1150,10 @@ export const quizQuestions: QuizQuestion[] = [
     },
     diagram: {
       windDirection: 'east',
+      positionDescription: '2艇とも上へ進む。下のA艇の船首と上のB艇の船尾の間は約1艇身。',
       boats: [
-        { id: 'A', label: '後ろ', x: 48, y: 70, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '前', x: 48, y: 30, heading: 0, tack: 'starboard' },
+        { id: 'A', label: '下の艇', x: 48, y: 70, heading: 0, tack: 'starboard' },
+        { id: 'B', label: '上の艇', x: 48, y: 30, heading: 0, tack: 'starboard' },
       ],
     },
   },
@@ -1307,14 +1311,15 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'mark-room',
     difficulty: 1,
-    prompt: '同じタックでマークを右に見て回ります。A艇が先にゾーンに達した時、重なりはありません。マークルームを与えるのは？',
-    choices: ['後からゾーンへ入るB艇', '先にゾーンへ入ったA艇', 'マークに近い運営艇'],
+    reviewTitle: '最初の到達図ア｜マークルーム',
+    prompt: 'マークを右に見て回ります。図は最初の艇がゾーンに達した時で、余地は十分。マークルームを与えるのは？',
+    choices: ['B艇がA艇に与える', 'A艇がB艇に与える', 'この図だけでは決められない'],
     correctIndex: 0,
     conclusion: '重なりがないときは、まだゾーンへ入っていないB艇が、先に入ったA艇へマークルームを与えます。',
     points: ['どちらかがゾーンへ入った瞬間を止めて見る', 'その瞬間に2艇が重なっていないことを確認する'],
-    formal: '規則18.2(a) マークルームを与えること',
+    formal: '規則18.2(a)(2) マークルームを与えること',
     observation: {
-      prompt: 'A艇がゾーンへ入った瞬間、2艇の関係は？',
+      prompt: 'ゾーンへ入る瞬間の位置関係は？',
       choices: ['A艇が先・重なりなし', '横に重なり、A艇が外側', '反対タックで向かい合う'],
       correctIndex: 0,
       feedback: [
@@ -1330,12 +1335,13 @@ export const quizQuestions: QuizQuestion[] = [
     category: 'rule',
     skill: 'mark-room',
     difficulty: 1,
-    prompt: '同じタックでマークを右に見て回ります。最初のゾーン到達時にA艇が内側で重なり、B艇には初めから十分な余地があります。マークルームを与えるのは？',
-    choices: ['外側のB艇', '内側のA艇', '先に声を出した艇'],
+    reviewTitle: '最初の到達図イ｜マークルーム',
+    prompt: 'マークを右に見て回ります。図は最初の艇がゾーンに達した時で、余地は十分。マークルームを与えるのは？',
+    choices: ['B艇がA艇に与える', 'A艇がB艇に与える', 'この図だけでは決められない'],
     correctIndex: 0,
     conclusion: 'ゾーンへ入る瞬間に重なっていれば、外側のB艇が内側のA艇へマークルームを与えます。',
     points: ['ゾーンへ入る瞬間の重なりを見る', 'マークに近い内側艇と、外側艇を見分ける'],
-    formal: '規則18.2(a) マークルームを与えること',
+    formal: '規則18.2(a)(1) マークルームを与えること',
     observation: {
       prompt: 'ゾーンへ入る瞬間の位置関係は？',
       choices: ['重なりあり・A艇が内側', '重なりなし・B艇が前', 'A艇がゾーンを出た後'],

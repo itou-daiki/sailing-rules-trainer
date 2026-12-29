@@ -20,6 +20,7 @@ export interface AnswerRecord {
   highConfidenceErrors: number
   observationAttempts?: number
   observationCorrect?: number
+  lastIssue?: 'choice' | 'observation' | 'guess'
 }
 
 export interface DiagnosticResult {
@@ -261,6 +262,7 @@ export const recordAnswer = (
         attempts: previous.attempts + 1,
         correct: previous.correct + (isCorrect ? 1 : 0),
         correctStreak,
+        lastIssue: !isCorrect ? 'choice' : !reasoned ? 'observation' : confidence === 'guess' ? 'guess' : undefined,
         lastAnswered: answeredAt.toISOString(),
         dueAt: addDays(answeredAt, interval),
         confidenceCounts: {
@@ -344,37 +346,51 @@ const rankQuestions = (
 
 // Balance each group of equally sized choices. A team code fixes both orders,
 // while a private retry can change them without changing the question IDs.
-export const arrangeChoices = (questions: QuizQuestion[], seed: string): QuizQuestion[] => {
-  const bags = new Map<string, number[]>()
+function shuffled<T>(values: T[], seed: string) {
+  const copy = [...values]
+  for (let i = copy.length - 1; i > 0; i--) {
+    // Mix the high and low bits before sampling, including for adjacent seeds.
+    let value = stringHash(seed + ':' + i)
+    value = Math.imul(value ^ (value >>> 16), 0x85ebca6b)
+    value = Math.imul(value ^ (value >>> 13), 0xc2b2ae35)
+    const j = ((value ^ (value >>> 16)) >>> 0) % (i + 1)
+    const temp = copy[i]!
+    copy[i] = copy[j]!
+    copy[j] = temp
+  }
+  return copy
+}
+
+export const arrangeChoices = (questions: QuizQuestion[], seed: string, team = false): QuizQuestion[] => {
+  // Balance the whole blind club round. A repeating bag of three made every
+  // third answer predictable. For coached rounds leave spare positions unused.
+  const pools = new Map<string, number[]>()
   function order(id: string, part: string, choices: string[], correct: number) {
     const key = part + choices.length
-    const indexes = choices.map((_, index) => index)
-    let bag = bags.get(key)
-    if (!bag?.length) {
-      bag = [...indexes]
-      for (let i = bag.length - 1; i > 0; i--) {
-        const j = stringHash(`${seed}:${id}:${part}:${i}`) % (i + 1)
-        const temp = bag[i]!
-        bag[i] = bag[j]!
-        bag[j] = temp
-      }
-      bags.set(key, bag)
+    const all = choices.map((_, i) => i)
+    let pool = pools.get(key)
+    if (!pool) {
+      const count = questions.filter(q =>
+        (part === 'decision' ? q.choices : q.observation?.choices)?.length === choices.length,
+      ).length
+      const copies = Math.ceil(count / choices.length) + (team ? 0 : 1)
+      pool = shuffled(Array.from({ length: copies }, () => all).flat(), key + ':' + seed)
+      pools.set(key, pool)
     }
-    const position = bag.pop()!
-    indexes[correct] = position
-    indexes[position] = correct
+    const position = pool.pop()!
+    const indexes = shuffled(all.filter(i => i !== correct), id + ':' + key + ':' + seed)
+    indexes.splice(position, 0, correct)
     return { indexes, position }
   }
 
-  // The same first frame must not identify the answer by the case number.
+  // Keep the sequence of a start intact. Only permute comparable scenes.
   const ordered = [...questions]
-  if (ordered.every(q => q.comparison === 'proper-course')) {
-    for (let i = ordered.length - 1; i > 0; i--) {
-      const j = stringHash(`${seed}:history:${i}`) % (i + 1)
-      const temp = ordered[i]!
-      ordered[i] = ordered[j]!
-      ordered[j] = temp
-    }
+  for (const group of team ? [] : ['pass', 'zone', 'course', 'restart']) {
+    const matches = (q: QuizQuestion) => q.id.startsWith(group + '-')
+    const scenes = shuffled(questions.filter(matches).sort((a, b) => a.id.localeCompare(b.id)), group + ':' + seed)
+    if (scenes.length < 2) continue
+    let next = 0
+    questions.forEach((q, i) => { if (matches(q)) ordered[i] = scenes[next++]! })
   }
   return ordered.map(question => {
     const { indexes, position } = order(question.id, 'decision', question.choices, question.correctIndex)
@@ -405,6 +421,7 @@ export const selectPracticeQuestions = (
     requiresObservation?: boolean
     size?: number
     seed?: string
+    team?: boolean
     diagnostic?: boolean
     now?: Date
   } = {},
@@ -416,6 +433,7 @@ export const selectPracticeQuestions = (
     requiresObservation = false,
     size = 5,
     seed = dateKey(new Date()),
+    team = false,
     diagnostic = false,
     now = new Date(),
   } = options
@@ -438,7 +456,7 @@ export const selectPracticeQuestions = (
   }
 
   const ranked = rankQuestions(candidates, progress, seed, now)
-  if (category || skills || size < 2) return arrangeChoices(ranked.slice(0, size), seed)
+  if (category || skills || size < 2) return arrangeChoices(ranked.slice(0, size), seed, team)
 
   const firstSignal = ranked.find((question) => question.category === 'signal')
   const firstRule = ranked.find((question) => question.category === 'rule')
@@ -465,6 +483,7 @@ export const selectTeamChallengeQuestions = (
     skills: options.skills,
     size: options.size,
     seed: options.seed,
+    team: true,
   })
 
 const calculateStreak = (studyDays: string[], today: Date): number => {

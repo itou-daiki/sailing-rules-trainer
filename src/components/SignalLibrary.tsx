@@ -64,8 +64,11 @@ const SignalRows = ({ signals }: { signals: RaceSignal[] }) => (
   </>
 )
 
-export function SignalLibrary({ onPractice }: { onPractice: () => void }) {
-  const [stage, setStage] = useState<(typeof stages)[number]>('すべて')
+export function SignalLibrary({ onPractice, initialStage = 'すべて' }: {
+  onPractice: (stage: (typeof stages)[number]) => void
+  initialStage?: (typeof stages)[number]
+}) {
+  const [stage, setStage] = useState(initialStage)
   const visibleSignals =
     stage === 'すべて' ? allSignals : allSignals.filter((signal) => signal.stage === stage)
   const visibleIds = new Set(visibleSignals.map((signal) => signal.id))
@@ -85,9 +88,6 @@ export function SignalLibrary({ onPractice }: { onPractice: () => void }) {
             色や形を「見たら何をするか」とセットで確認します。
           </p>
         </div>
-        <button className="button button--ink" type="button" onClick={onPractice}>
-          信号旗の問題を始める
-        </button>
       </div>
 
       <aside className="signal-scope" aria-label="収録範囲">
@@ -115,6 +115,10 @@ export function SignalLibrary({ onPractice }: { onPractice: () => void }) {
           </button>
         ))}
       </div>
+
+      <button className="button button--ink signal-practice" type="button" onClick={() => onPractice(stage)}>
+        {stage === 'すべて' ? '信号旗の問題を始める' : stage + 'の信号を練習（' + Math.min(5, visibleSignals.length) + '問）'}
+      </button>
 
       <div className="signal-ledger">
         {visibleRaceSignals.length > 0 ? (

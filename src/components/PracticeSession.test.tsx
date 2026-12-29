@@ -218,6 +218,9 @@ it('同じ現在図の比較では全問を決めるまで正解・理由を示�
     fireEvent.click(facts.getAllByRole('button')[item.observation!.correctIndex]!)
     expect(document.querySelector('.is-correct, .is-wrong, .feedback-sheet')).toBeNull()
     fireEvent.click(screen.getByText('自信あり'))
+    if (item !== cases.at(-1)) expect(onAnswer).not.toHaveBeenCalled()
+  }
+  for (const item of cases) {
     expect(onAnswer).toHaveBeenCalledWith(item.id, { isCorrect: true, observationCorrect: true, confidence: 'sure' })
   }
   expect(new Set(current).size).toBe(1)
@@ -226,4 +229,11 @@ it('同じ現在図の比較では全問を決めるまで正解・理由を示�
   expect(screen.getByText(/B艇が後ろ.*→.*制限がかかる/)).toBeVisible()
   expect(screen.getByText(/A艇が後ろ.*→.*制限はかからない/)).toBeVisible()
   expect(screen.getByText(/分からない.*→.*決められない/)).toBeVisible()
+})
+
+it('信号の図の読み上げ名には動作や答えを含めない', () => {
+  const q = quizQuestions.find(item => item.flagId === 'c-longer')!
+  render(<PracticeSession boatClass="420" questions={[q]}
+    onAnswer={vi.fn()} onFinish={vi.fn()} onRetry={vi.fn()} />)
+  expect(screen.getByRole('img')).toHaveAccessibleName('C旗＋プラスの図')
 })

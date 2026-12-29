@@ -1,8 +1,9 @@
 import { FlagSound } from './SoundExample'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { QuizQuestion, SkillId } from '../data/content'
-import { getSignal } from '../data/content'
-import { compareWith } from '../domain/practicePairs'
+import { getSignal, RULESET } from '../data/content'
+import { loadCheckpoint, loadRepeat, updateEntry, type Selection } from '../domain/practiceHistory'
+import { compareWith, questionsById } from '../domain/practicePairs'
 import { arrangeChoices, type Confidence } from '../domain/learningEngine'
 import type { BoatClass } from '../domain/boatClass'
 import { FlagArtwork } from './FlagArtwork'
@@ -12,6 +13,8 @@ interface PracticeSessionProps {
   boatClass: BoatClass
   questions: QuizQuestion[]
   sessionLabel?: string
+  remember?: boolean
+  returnLabel?: string
   diagnostic?: boolean
   shared?: boolean
   shareUrl?: string
@@ -27,11 +30,21 @@ interface PracticeSessionProps {
 }
 
 function QuestionFlag({ question }: { question: QuizQuestion }) {
+  if (question.events) return <ol className="race-events" aria-label="本部艇の記録">
+    {question.events.map(event => <li key={event.time}>
+      <time>{event.time}</time>
+      {event.flag && <FlagArtwork compact kind={event.flag} label={event.flag.toUpperCase() + '旗'} />}
+      <span>{event.text}</span>
+    </li>)}
+  </ol>
+  if (question.id === 'prep-zi') return <div className="prep-pair">
+    <FlagArtwork kind="z" label="Z旗" /><FlagArtwork kind="i" label="I旗" />
+  </div>
   const signal = question.flagId ? getSignal(question.flagId) : undefined
   if (!signal) return null
   const numeral = question.id === 'q-ap-numeral-delay' ? 3 : undefined
   return <FlagArtwork kind={signal.artwork} numeral={numeral}
-    label={numeral ? '回答旗と数字旗' + numeral : signal.name} />
+    label={numeral ? '回答旗と数字旗' + numeral : signal.name.split('（')[0]!} />
 }
 
 const confidenceOptions: Array<{ id: Confidence; label: string; note: string }> = [
@@ -44,7 +57,7 @@ type Review = (items: QuizQuestion[], title: string) => void
 
 // Keep the original score, team code and open discussion in place during a short retry.
 export function PracticeSession(props: PracticeSessionProps) {
-  const [retry, setRetry] = useState<{ items: QuizQuestion[]; title: string; key: number } | null>(null)
+  const [retry, setRetry] = useState<{ items: QuizQuestion[]; title: string; key: number } | null>(() => props.remember ? loadRepeat() : null)
   const origin = useRef<HTMLElement | null>(null)
   const review: Review = (items, title) => {
     if (!retry) origin.current = document.activeElement?.closest('details')?.querySelector('summary')
@@ -52,15 +65,18 @@ export function PracticeSession(props: PracticeSessionProps) {
     const key = (retry?.key ?? 0) + 1
     const seed = props.shareUrl && items.every(q => q.comparison)
       ? props.shareUrl + ':' + key : String(Date.now())
-    setRetry({ items: arrangeChoices(items, seed), title, key })
+    const ids = items.map(item => item.id)
+    if (props.remember) updateEntry({ repeat: { ids, seed, title, key }, review: null })
+    setRetry({ items: arrangeChoices(props.remember ? questionsById(ids) : items, seed), title, key })
   }
   const back = () => {
+    if (props.remember) updateEntry({ repeat: null, review: null })
     setRetry(null)
-    requestAnimationFrame(() => origin.current?.focus())
+    requestAnimationFrame(() => (origin.current ?? document.getElementById('result-title'))?.focus())
   }
   return <>
     <div hidden={!!retry}><Round {...props} onReview={review} /></div>
-    {retry && <Round key={retry.key} boatClass={props.boatClass} questions={retry.items}
+    {retry && <Round key={retry.key} remember={props.remember} boatClass={props.boatClass} questions={retry.items}
       sessionLabel={retry.title} reasoningOrder="decide-first"
       onAnswer={props.onAnswer} onFinish={back} retryLabel="もう一度解く"
       onRetry={() => review(retry.items, retry.title)} />}
@@ -80,24 +96,31 @@ function Round({
   onFinish,
   onRetry,
   retryLabel,
+  remember,
+  returnLabel,
   onReview,
 }: PracticeSessionProps & { onReview?: Review }) {
-  const [questionIndex, setQuestionIndex] = useState(0)
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
-  const [confidence, setConfidence] = useState<Confidence | null>(null)
-  const [observationIndex, setObservationIndex] = useState<number | null>(null)
-  const [answers, setAnswers] = useState<Array<{
-    item: QuizQuestion
-    choice: number
-    observed: number | null
-    certainty: Confidence
-  }>>([])
+  const review = !onReview
+  const [saved] = useState(() => remember ? loadCheckpoint(questions, review) : undefined)
+  const [questionIndex, setQuestionIndex] = useState(saved?.index ?? 0)
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(saved?.selected ?? null)
+  const [confidence, setConfidence] = useState<Confidence | null>(saved?.answers[questionIndex]?.certainty ?? null)
+  const [observationIndex, setObservationIndex] = useState<number | null>(saved?.observed ?? null)
+  const [answers, setAnswers] = useState<(Selection & { item: QuizQuestion })[]>(() =>
+    saved?.answers.map((a, index) => ({ ...a, item: questions[index]! })) ?? [])
   const correctCount = answers.filter(({ item, choice }) => choice === item.correctIndex).length
   const observationCorrectCount = answers.filter(({ item, observed }) =>
     item.observation && observed === item.observation.correctIndex,
   ).length
-  const [missedSkills, setMissedSkills] = useState<SkillId[]>([])
-  const [finished, setFinished] = useState(false)
+  const [finished, setFinished] = useState(saved?.finished ?? false)
+  useLayoutEffect(() => {
+    if (!remember) return
+    const snapshot = {
+      answers: answers.map(({ choice, observed, certainty }) => ({ choice, observed, certainty })),
+      index: questionIndex, selected: selectedIndex, observed: observationIndex, finished,
+    }
+    updateEntry(review ? { review: snapshot } : { round: snapshot })
+  }, [remember, review, answers, finished, questionIndex, selectedIndex, observationIndex])
   const [shareStatus, setShareStatus] = useState('')
   const [manualResult, setManualResult] = useState('')
 
@@ -113,8 +136,13 @@ function Round({
   const question = questions[questionIndex]
   const observationTotal = questions.filter((item) => item.observation).length
   const compareHistories = questions.length > 1 && questions.every(item => item.comparison === 'proper-course')
-  const independentMode = reasoningOrder === 'decide-first' || compareHistories
-  const intermediate = independentMode && !retryLabel && !compareHistories
+  const compareSignals = questions.length > 1 && questions.every(q => q.comparison === 'restart')
+  const compareBoats = ['pass-', 'zone-'].some(prefix =>
+    questions.filter(q => q.id.startsWith(prefix)).length > 1)
+  const independentMode = shared || diagnostic || reasoningOrder === 'decide-first'
+    || compareBoats || compareHistories || compareSignals
+  const intermediate = reasoningOrder === 'decide-first' && !retryLabel && !shared && !diagnostic
+  const deferred = questions.length > 1 && independentMode
   if (!question) {
     return (
       <section className="empty-state">
@@ -151,10 +179,11 @@ function Round({
     }
   }
 
+  const needsReview = ({ item, choice, observed, certainty }: typeof answers[number]) =>
+    choice !== item.correctIndex || (item.observation && observed !== item.observation.correctIndex) || certainty === 'guess'
+
   if (finished) {
-    const revisit = answers.filter(({ item, choice, observed, certainty }) =>
-      choice !== item.correctIndex || (item.observation && observed !== item.observation.correctIndex) || certainty === 'guess',
-    ).map(answer => answer.item)
+    const revisit = answers.filter(needsReview).map(answer => answer.item)
     const percentage = Math.round((correctCount / questions.length) * 100)
     const independentTarget = Math.ceil(questions.length * 0.8)
     const intermediateReached =
@@ -233,7 +262,7 @@ function Round({
           </aside>
         ) : null}
         <section className="answer-review" aria-label="問題ごとの振り返り">
-          <h2>{compareHistories ? '答え合わせ｜重なる前と今' : '答えと理由を見直す'}</h2>
+          <h2>{compareHistories ? '答え合わせ｜重なる前と今' : compareSignals ? '答え合わせ｜降下から1分後' : '答えと理由を見直す'}</h2>
           {compareHistories && <p>今はどの図も、風上のA艇が避けます。風下のB艇にかかる制限は、重なる前の位置で判断します。</p>}
           {onReview && revisit.length > 0 && <button type="button" className="button button--ink"
             onClick={() => onReview(revisit, '誤答・推測の復習')}>
@@ -249,7 +278,10 @@ function Round({
                   第{index + 1}問 {choice === item.correctIndex ? '結論は正解' : '結論を復習'}
                   {evidence && (observed === evidence.correctIndex ? '・判断材料は正解' : '・判断材料を復習')}
                   {certainty === 'guess' && '（推測）'}
-                  {compareHistories && evidence && <span className="history-answer">
+                  {related[0]?.comparison === 'restart' && <span className="history-answer">
+                    {related[0].events?.[0]?.flag === 'ap' ? '延期後' : '中止後'}の1分を比べる
+                  </span>}
+                  {(compareHistories || compareSignals || compareBoats) && evidence && <span className="history-answer">
                     {evidence.choices[evidence.correctIndex]} → {item.choices[item.correctIndex]}
                   </span>}
                 </summary>
@@ -276,7 +308,9 @@ function Round({
                     この1問を解き直す
                   </button>
                   {!!related.length && <button type="button" className="button button--ink" onClick={() => onReview(related, '別の場面で判断')}>
-                    {related[0]?.comparison ? '同じ現在図で比べる' : '別の場面で試す'}（{related.length}問）
+                    {related[0]?.comparison === 'restart'
+                      ? (related[0].events?.[0]?.flag === 'ap' ? '延期後' : '中止後') + 'の1分を比べる'
+                      : related[0]?.comparison ? '同じ現在図で比べる' : '別の場面で試す'}（{related.length}問）
                   </button>}
                 </div>}
               </details>
@@ -293,12 +327,16 @@ function Round({
             結果を共有
           </button>
           <button type="button" className="button button--line" onClick={onFinish}>
-            {!onReview ? '元の結果に戻る' : diagnostic ? 'おすすめを見る' : shared ? 'チャレンジ画面へ戻る' : 'ホームへ戻る'}
+            {!onReview ? '元の結果に戻る' : diagnostic ? 'おすすめを見る' : shared ? 'チャレンジ画面へ戻る' : (returnLabel ?? 'ホーム') + 'へ戻る'}
           </button>
         </div>
         <p className="share-status" aria-live="polite">{shareStatus}</p>
         {manualResult && <textarea readOnly aria-label="結果とリンク" rows={3}
           style={{ width: '100%' }} value={manualResult} onFocus={event => event.currentTarget.select()} />}
+        <nav className="result-sources" aria-label="解説を公式規則で確認">
+          <a href={RULESET.officialUrl} target="_blank" rel="noreferrer">World Sailing 公式規則</a>
+          <a href={RULESET.jsafUrl} target="_blank" rel="noreferrer">JSAF 正誤表・規則情報</a>
+        </nav>
         <div className="practice-credit">Created by Dit-Lab,(Daiki ITO)</div>
       </section>
     )
@@ -311,24 +349,20 @@ function Round({
 
   const submitConfidence = (value: Confidence) => {
     if (selectedIndex === null || answered) return
-    const correct = selectedIndex === question.correctIndex
-    const observedCorrect = !observation || observationIndex === observation.correctIndex
-    if (!compareHistories) setConfidence(value)
-    setAnswers(previous => [...previous, {
-      item: question, choice: selectedIndex, observed: observationIndex, certainty: value,
-    }])
-    const missed = (!correct || !observedCorrect) && !missedSkills.includes(question.skill)
-      ? [...missedSkills, question.skill] : missedSkills
-    setMissedSkills(missed)
-    onAnswer(question.id, {
-      isCorrect: correct,
-      confidence: value,
-      ...(observation
-        ? { observationCorrect: observedCorrect }
-        : {}),
-    })
-    // Revealing either ruling here would solve the next, nearly identical scene.
-    if (compareHistories) moveNext(correctCount + Number(correct), missed)
+    const current = { item: question, choice: selectedIndex, observed: observationIndex, certainty: value }
+    const next = [...answers, current]
+    setAnswers(next)
+    // While blind, even an update to the weak-question list could give away a ruling.
+    if (!deferred || next.length === questions.length) {
+      for (const { item, choice, observed, certainty } of deferred ? next : [current]) {
+        onAnswer(item.id, {
+          isCorrect: choice === item.correctIndex, confidence: certainty,
+          ...(item.observation ? { observationCorrect: observed === item.observation.correctIndex } : {}),
+        })
+      }
+    }
+    if (deferred) moveNext(next)
+    else setConfidence(value)
   }
 
   const selectObservation = (choiceIndex: number) => {
@@ -336,9 +370,11 @@ function Round({
     setObservationIndex(choiceIndex)
   }
 
-  const moveNext = (score = correctCount, missed = missedSkills) => {
+  const moveNext = (completed = answers) => {
     if (questionIndex === questions.length - 1) {
-      onComplete?.(score, questions.length, missed)
+      const score = completed.filter(a => a.choice === a.item.correctIndex).length
+      const missed = completed.filter(needsReview).map(a => a.item.skill)
+      onComplete?.(score, questions.length, [...new Set(missed)])
       setFinished(true)
       return
     }
@@ -396,6 +432,7 @@ function Round({
         </button>
         <div>
           <p className="session-label">{compareHistories ? '同じ現在図で判断' : sessionLabel}</p>
+          {deferred && <small className="review-time">全{questions.length}問のあとで答え合わせ</small>}
           <div className="session-progress" aria-label={`${questionIndex + 1}問目、全${questions.length}問`}>
             <span>
               {String(questionIndex + 1).padStart(2, '0')} / {String(questions.length).padStart(2, '0')}
@@ -422,10 +459,8 @@ function Round({
           {question.prompt}
         </h1>
         {question.context ? (
-          <aside className={question.comparison ? 'question-context history-context' : 'question-context'} role="note" aria-labelledby="context-title">
-            <span id="context-title">{compareHistories
-              ? `第${questionIndex + 1}問 ／ ${questions.length}問を解いてから答え合わせ`
-              : question.earlier || question.comparison ? 'この場面の条件' : 'ことばの補足'}</span>
+          <aside className={question.comparison || question.earlier || question.id === 'zone-unknown' ? 'question-context history-context' : 'question-context'} role="note" aria-labelledby="context-title">
+            <span id="context-title">{question.earlier || question.comparison || question.id === 'zone-unknown' ? 'この場面の条件' : 'ことばの補足'}</span>
             <p>{question.context}</p>
           </aside>
         ) : null}

@@ -9,9 +9,9 @@ import {
 } from './content'
 
 describe('教材データ', () => {
-  it('91問すべてに一意なIDと有効な正解を持つ', () => {
-    expect(quizQuestions).toHaveLength(91)
-    expect(new Set(quizQuestions.map((question) => question.id)).size).toBe(91)
+  it('102問すべてに一意なIDと有効な正解を持つ', () => {
+    expect(quizQuestions).toHaveLength(102)
+    expect(new Set(quizQuestions.map((question) => question.id)).size).toBe(102)
 
     for (const question of quizQuestions) {
       expect(question.choices.length).toBeGreaterThanOrEqual(2)
@@ -124,4 +124,25 @@ it('北風で交差する艇と横風で並ぶ艇のタックが、船首方位�
       if (relative !== 180) expect(boat.tack).toBe(relative < 180 ? 'starboard' : 'port')
     }
   }
+})
+
+it('基本の3図はタック・風上艇・前後の結論を図のラベルや設問で先に示さない', () => {
+  for (const id of ['q-r10-port-starboard', 'q-r11-windward', 'q-r12-astern']) {
+    const q = quizQuestions.find(item => item.id === id)!
+    expect(q.diagram?.positionDescription).toBeTruthy()
+    expect([q.prompt, ...q.diagram!.boats.map(b => b.label)].join('')).not.toMatch(/ポート|スターボード|風上|風下|後ろ/)
+  }
+})
+
+it('最初の到達2図で、同じ義務になる異なる根拠を問題文や結論の選択肢から読ませない', () => {
+  const pair = quizQuestions.filter(q => ['q-r18-first-zone-clear', 'q-r18-inside-overlap'].includes(q.id))
+  expect(pair).toHaveLength(2)
+  for (const q of pair) {
+    expect([q.prompt, ...q.choices].join('')).not.toMatch(/重な|内側|外側|艇が先|後から/)
+    expect(q.choices[q.correctIndex]).toBe('B艇がA艇に与える')
+    expect(q.diagram?.positionDescription).toContain('船首')
+  }
+  expect(pair[0]!.prompt).toBe(pair[1]!.prompt)
+  expect(pair[0]!.diagram).not.toEqual(pair[1]!.diagram)
+  expect(new Set(pair.map(q => q.observation!.choices[q.observation!.correctIndex])).size).toBe(2)
 })

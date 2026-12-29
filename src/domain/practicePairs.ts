@@ -1,5 +1,5 @@
 import { quizQuestions, type QuizQuestion } from '../data/content'
-import { courseComparison } from '../data/decisionCases'
+import { courseComparison, restartIds } from '../data/decisionCases'
 
 const pairs = [
   ['zone-early', 'zone-late'],
@@ -10,7 +10,7 @@ const pairs = [
   ['q-v-radio', 'q-r1-help-danger'],
   ['q-s-course', 'q-c-change'],
   ['q-d-check-si', 'q-l-location'],
-  ['q-ap-meaning', 'q-n-abandoned'],
+
   ['q-ap-a-today', 'q-ap-h-ashore'],
   ['q-n-a-today', 'q-n-h-ashore'],
   ['q-blue-finish-end', 'q-orange-start-end'],
@@ -34,12 +34,21 @@ const pairs = [
   ['q-r19-obstruction-room', 'q-r20-room-to-tack'],
   ['q-r21-special-boat', 'q-r23-finished'],
   ['q-r60-protest-intent', 'q-red-protest-six-metres'],
-  ['start-warning', 'start-prep'],
-  ['start-minute', 'start-silent'],
 ]
 
 // A follow-up can also change the type of evidence or the applicable rule.
 const followUps: Record<string, string[]> = {
+  'start-warning': restartIds('ap'),
+  'start-silent': restartIds('n'),
+  'q-ap-meaning': restartIds('ap'),
+  'q-n-abandoned': restartIds('n'),
+  'start-minute': ['start-silent'],
+  'start-prep': ['q-i-return-route'],
+  'prep-p': ['q-p-preparatory'],
+  'prep-z': ['q-z-penalty'],
+  'prep-zi': ['start-zi'],
+  'prep-u': ['q-u-minute'],
+  'prep-black': ['start-u-recall'],
   'pass-low': courseComparison,
   'pass-high': courseComparison,
   'q-r17-proper-course': courseComparison,
@@ -71,6 +80,7 @@ export function questionsById(ids: string[]) {
 }
 
 export function compareWith(item: QuizQuestion) {
+  if (item.comparison === 'restart') return questionsById(restartIds(item.events?.[0]?.flag === 'ap' ? 'n' : 'ap'))
   if (item.comparison === 'proper-course') return questionsById(courseComparison.filter(id => id !== item.id))
   const group = pairs.find(ids => ids.includes(item.id))
   if (group) return questionsById(group.filter(id => id !== item.id))

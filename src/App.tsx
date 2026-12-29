@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { LearningPath } from './components/LearningPath'
 import { PracticeSession } from './components/PracticeSession'
 import { RuleLibrary } from './components/RuleLibrary'
 import { SignalLibrary } from './components/SignalLibrary'
 import { StartSequenceTrainer } from './components/StartSequenceTrainer'
 import { TeamChallenge } from './components/TeamChallenge'
-import { boatDrill, startDrill } from './data/decisionCases'
+import { boatDrill, startDrill, startDrillFor, type Preparation } from './data/decisionCases'
 import { questionsById } from './domain/practicePairs'
 import { getCourse, type LearningCourse } from './data/courses'
 import {
   RULESET,
+  getSignal,
+  type SignalStage,
   quizQuestions,
   skillDefinitions,
   type QuestionCategory,
@@ -57,7 +59,8 @@ interface SessionConfig {
   fixedSeed?: string
   questionIds?: string[]
   challengeCode?: string
-  shareUrl?: string
+  signalStage?: SignalStage | 'すべて'
+  returnTo?: Exclude<Page, 'practice'>
 }
 
 const pageFromHash = (): Page => {
@@ -73,6 +76,23 @@ const pageFromHash = (): Page => {
     return page
   }
   return 'home'
+}
+
+// Bind attempts to the browser history entry, not to the day's changing ranking.
+// Do not restore URLs, explanations or answer keys from storage.
+function restoreSession() {
+  if (pageFromHash() !== 'practice') return
+  try {
+    const state = window.history.state
+    if (state?.version !== 1 || !Array.isArray(state.ids) || !state.ids.length ||
+        typeof state.seed !== 'string' || typeof state.config?.label !== 'string') return
+    const config: SessionConfig = state.config
+    const questions = arrangeChoices(questionsById(state.ids), state.seed, config.shared)
+    return { config, questions }
+  } catch {
+    // An old entry may contain a retired question.
+    return
+  }
 }
 
 const navItems: Array<{ id: Exclude<Page, 'practice'>; number: string; label: string }> = [
@@ -118,15 +138,29 @@ export default function App() {
   const [progress, setProgress] = useState<LearningProgress>(loadInitialProgress)
   const [boatClass, setBoatClass] = useState<BoatClass>(loadInitialBoatClass)
   const [sessionId, setSessionId] = useState(0)
-  const [sessionConfig, setSessionConfig] = useState<SessionConfig>(dailySession)
+  const [initial] = useState(restoreSession)
+  const [sessionConfig, setSessionConfig] = useState<SessionConfig>(initial?.config ?? dailySession)
   const [sessionQuestions, setSessionQuestions] = useState<QuizQuestion[]>(() =>
-    selectPracticeQuestions(quizQuestions, loadInitialProgress(), { size: 5 }),
+    initial?.questions ?? [],
   )
 
   const stats = useMemo(() => getDashboardStats(progress), [progress])
 
   useEffect(() => {
-    const handleHashChange = () => setPage(pageFromHash())
+    const handleHashChange = () => {
+      const next = pageFromHash()
+      if (next === 'practice') {
+        const saved = restoreSession()
+        if (!saved) {
+          window.location.replace('#/')
+          return
+        }
+        setSessionConfig(saved.config)
+        setSessionQuestions(saved.questions)
+        setSessionId(id => id + 1)
+      }
+      setPage(next)
+    }
     window.addEventListener('hashchange', handleHashChange)
     return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
@@ -145,14 +179,15 @@ export default function App() {
     }
   }
 
-  const beginSession = (config: SessionConfig, retry = false) => {
-    const seed = config.fixedSeed ?? (retry
-      ? `${Date.now()}`
-      : `${new Date().toLocaleDateString('sv-SE')}:${config.label}`)
+  const beginSession = (options: SessionConfig, retry = false) => {
+    const config = { ...options, returnTo: page === 'practice' ? options.returnTo : page }
+    const seed = retry ? String(Date.now()) :
+      config.fixedSeed ?? `${new Date().toLocaleDateString('sv-SE')}:${config.label}`
     setSessionId((id) => id + 1)
     setSessionConfig(config)
-    setSessionQuestions(
-      config.questionIds
+    const questions = retry && config.shared
+        ? arrangeChoices(questionsById(sessionQuestions.map(q => q.id)), seed, true)
+        : config.questionIds
         ? arrangeChoices(questionsById(config.questionIds), seed)
         : config.shared && config.skills
         ? selectTeamChallengeQuestions(quizQuestions, {
@@ -160,7 +195,9 @@ export default function App() {
             size: config.size,
             seed,
           })
-        : selectPracticeQuestions(quizQuestions, progress, {
+        : selectPracticeQuestions(config.signalStage && config.signalStage !== 'すべて' ? quizQuestions.filter(q =>
+            q.id.startsWith('q-') && q.flagId && getSignal(q.flagId)?.stage === config.signalStage,
+          ) : quizQuestions, progress, {
             category: config.category,
             skills: config.skills,
             difficulties: config.difficulties,
@@ -168,18 +205,16 @@ export default function App() {
             size: config.size,
             seed,
             diagnostic: config.diagnostic,
-          }),
-    )
-    window.location.hash = '#/practice'
+          })
+    setSessionQuestions(questions)
+    const state = { version: 1, config, seed, ids: questions.map(q => q.id) }
+    if (retry) window.history.replaceState(state, '')
+    else window.history.pushState(state, '', '#/practice')
+    setPage('practice')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const startPractice = (category?: QuestionCategory) =>
-    beginSession({
-      label: category === 'signal' ? '信号旗チェック' : category === 'rule' ? '状況判断' : '今日の5問',
-      size: 5,
-      category,
-    })
+  const startPractice = () => beginSession(dailySession)
 
   const startDiagnostic = () =>
     beginSession({
@@ -229,7 +264,6 @@ export default function App() {
       shared: true,
       fixedSeed: challenge.seed,
       challengeCode: challenge.code,
-      shareUrl: buildTeamChallengeUrl(window.location.href, challenge.code),
     })
   }
 
@@ -238,11 +272,14 @@ export default function App() {
       openTeamChallenge(sessionConfig.challengeCode)
       return
     }
-    navigate(sessionConfig.diagnostic ? 'learn' : 'home')
+    navigate(sessionConfig.diagnostic ? 'learn' : sessionConfig.returnTo ?? 'home')
   }
 
   const [saveFailed, setSaveFailed] = useState(false)
+  // A blind round commits its decisions together, including the diagnostic.
+  const latest = useRef(progress)
   const updateProgress = (next: LearningProgress) => {
+    latest.current = next
     setProgress(next)
     try {
       setSaveFailed(!saveProgress(next, window.localStorage))
@@ -255,13 +292,13 @@ export default function App() {
     questionId: string,
     result: { isCorrect: boolean; confidence: Confidence; observationCorrect?: boolean },
   ) => {
-    updateProgress(recordAnswer(progress, questionId, result))
+    updateProgress(recordAnswer(latest.current, questionId, result))
   }
 
   const handleSessionComplete = (correct: number, total: number, missedSkills: SkillId[]) => {
     if (!sessionConfig.diagnostic) return
     const recommendedCourseId = missedSkills[0] ? courseBySkill[missedSkills[0]] : 'race-ready'
-    updateProgress(completeDiagnostic(progress, correct, total, new Date(), recommendedCourseId))
+    updateProgress(completeDiagnostic(latest.current, correct, total, new Date(), recommendedCourseId))
   }
 
   return (
@@ -316,10 +353,9 @@ export default function App() {
             })}
             onDiagnostic={startDiagnostic}
             onNavigate={navigate}
-            onStartSequence={() => {
-              const course = getCourse('start-line')
-              if (course) startCourse(course)
-            }}
+            onStartSequence={prep => beginSession({
+              label: 'スタート信号｜標準の5分方式', size: 5, questionIds: startDrillFor(prep),
+            })}
             onTeam={() => openTeamChallenge()}
           />
         ) : null}
@@ -333,12 +369,20 @@ export default function App() {
             onStartIntermediate={startIntermediate}
           />
         ) : null}
-        {page === 'signals' ? <SignalLibrary onPractice={() => startPractice('signal')} /> : null}
+        {page === 'signals' ? <SignalLibrary
+          initialStage={sessionConfig.signalStage}
+          onPractice={stage => beginSession({
+            label: stage === 'すべて' ? '信号旗チェック' : stage + 'の信号', category: 'signal', size: 5,
+            signalStage: stage,
+          })} /> : null}
         {page === 'rules' ? (
           <RuleLibrary
             boatClass={boatClass}
             onBoatClassChange={handleBoatClassChange}
-            onPractice={() => startPractice('rule')}
+            onPractice={() => beginSession({
+              label: '風と艇の位置を読む', size: 5,
+              questionIds: ['q-r10-port-starboard', 'q-r11-windward', 'q-r12-astern', 'q-r13-tacking', 'q-r16-course-change'],
+            })}
           />
         ) : null}
         {page === 'progress' ? (
@@ -371,7 +415,9 @@ export default function App() {
             onComplete={handleSessionComplete}
             shared={sessionConfig.shared}
             reasoningOrder={sessionConfig.reasoningOrder}
-            shareUrl={sessionConfig.shareUrl}
+            remember
+            returnLabel={sessionConfig.returnTo && navItems.find(n => n.id === sessionConfig.returnTo)?.label}
+            shareUrl={sessionConfig.challengeCode ? buildTeamChallengeUrl(window.location.href, sessionConfig.challengeCode) : undefined}
             onFinish={finishSession}
             retryLabel={sessionConfig.questionIds ? '同じ問題を解き直す' : undefined}
             onRetry={() => beginSession(sessionConfig, true)}
@@ -433,7 +479,7 @@ interface HomePageProps {
   onCompare: () => void
   onDiagnostic: () => void
   onNavigate: (page: 'learn' | 'signals' | 'rules') => void
-  onStartSequence: () => void
+  onStartSequence: (prep: Preparation) => void
   onTeam: () => void
 }
 
@@ -580,7 +626,10 @@ function ProgressPage({ progress, stats, onStart, onReview }: ProgressPageProps)
     const record = progress.answers[question.id]
     if (!record?.attempts) return []
     const due = Date.parse(record.dueAt) <= now
-    const reason = due ? '復習時期'
+    const reason = record.lastIssue === 'choice' ? '結論を復習'
+      : record.lastIssue === 'observation' ? '根拠を復習'
+      : record.lastIssue === 'guess' ? '推測を復習'
+      : due ? '復習時期'
       : record.correctStreak === 0 ? '再確認'
       : record.correct / record.attempts < 0.8 ? '結論を復習'
       : (record.observationCorrect ?? 0) < (record.observationAttempts ?? 0) && record.correctStreak < 2

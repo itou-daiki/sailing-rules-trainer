@@ -1,10 +1,35 @@
 import type { QuizQuestion, ScenarioDiagram } from './content'
 
-export const startDrill = ['start-warning', 'start-prep', 'start-minute', 'start-silent', 'q-x-recall']
+export type Preparation = 'p' | 'i' | 'z' | 'zi' | 'u' | 'black'
+
+export function startDrillFor(prep: Preparation) {
+  const recall = prep === 'black' ? 'q-black-after-recall' : prep === 'u' ? 'start-u-recall' : 'q-x-recall'
+  return ['start-warning', prep === 'i' ? 'start-prep' : 'prep-' + prep, 'start-minute', 'start-silent', recall]
+}
+
+export const startDrill = startDrillFor('i')
 export const boatDrill = ['pass-low', 'pass-high', 'zone-unknown', 'zone-early', 'zone-late']
 
 const start = { category: 'signal', skill: 'start-signals', difficulty: 2 } as const
+const preparations = [
+  ['p', 'P旗', '信号時のラインとの位置', '特別なスタート・ペナルティーは加わりません。', '26'],
+  ['z', 'Z旗', '最後の1分の三角形と得点ペナルティー', '三角形に艇体の一部が入り識別されると原則20%の得点ペナルティーです。', '30.2'],
+  ['zi', 'Z旗とI旗', '最後の1分の三角形と延長線からの戻り方', 'I旗の戻り方とZ旗の得点ペナルティーは両方適用されます。', '30.1・30.2'],
+  ['u', 'U旗', '最後の1分の三角形と失格の条件', '三角形に艇体の一部が入り識別されると失格。再スタート・再レースには持ち越しません。', '30.3'],
+  ['black', '黒旗', '最後の1分の三角形と失格の条件', '三角形に艇体の一部が入り識別されると原則失格。同じレースの再スタートにも影響します。', '30.4'],
+] as const
+
 const timeline: QuizQuestion[] = [
+  ...preparations.map(([id, name, focus, rule, reference]): QuizQuestion => ({
+    ...start, id: 'prep-' + id, flagId: id === 'zi' ? 'z' : id,
+    prompt: '標準の予告から1分後。クラス旗のほかにこの準備信号が出て、1声。何を確認する？',
+    reviewTitle: name + 'の準備信号と残り時間',
+    choices: ['スタートまで1分。直ちに戻る', 'スタートまで4分。' + focus, 'スタートまで5分。予告から計り直す'],
+    correctIndex: 1,
+    conclusion: '4分前の準備信号は' + name + 'です。' + rule,
+    points: ['クラス旗はまだ揚がっている', id === 'p' ? '1分前に降りるのはP旗' : '三角形の頂点はライン両端と第1マーク'],
+    formal: id === 'p' ? '規則26 準備信号' : '規則26・' + reference,
+  })),
   {
     ...start, id: 'start-warning',
     prompt: '標準の5分方式。自分のクラス旗が揚がり、1声。何をする？',
@@ -77,7 +102,7 @@ const pass: QuizQuestion[] = (['east', 'west'] as const).map(wind => {
   const low = wind === 'east'
   return {
     id: low ? 'pass-low' : 'pass-high', category: 'rule', skill: 'right-of-way', difficulty: 2,
-    reviewTitle: low ? '右からの風で追いつくとき、誰が避ける？' : '左からの風で追いつくとき、誰が避ける？',
+    reviewTitle: '追いつく2艇の記録' + (low ? 'ア' : 'イ') + '｜避ける艇の変化',
     prompt: 'スタート後、同じタックのA艇がB艇に追いつきました。2つの時点で、相手を避ける艇は？',
     earlier: { title: '追いつく前', diagram: chase(wind, true) },
     diagram: chase(wind, false),
@@ -102,13 +127,17 @@ const pass: QuizQuestion[] = (['east', 'west'] as const).map(wind => {
 })
 
 // Matching final positions with two different histories. The bows reach
-// the 36-unit circle at different places, with 12 units per hull length.
+// the 36-unit circle at different places. Hull length 12 + up to 2.06 for the rudder.
 export const zoneScene = (a: number, b: number): ScenarioDiagram => ({
   windDirection: 'east',
   mark: { x: 55, y: 37, zone: true },
+  positionDescription: a === b ? 'マークは2艇の右前方。' : a < 77 ? 'A艇の船尾はB艇の船首より上。' :
+    '2艇とも上へ直進。マークは右前方。' +
+    (a > b ? 'B艇の船首が円周に達し、A艇の船首はB艇の船尾より下。' :
+      'A艇の船首が円周に達し、B艇の船首はA艇の' + (b - a > 14.1 ? '舵の後端より下。' : '船首と船尾の間。')),
   boats: [
-    { id: 'A', label: a === b ? 'B艇と横に並ぶ' : a > b ? 'B艇より後ろ' : '内側', x: 43, y: a, heading: 0, tack: 'starboard' },
-    { id: 'B', label: '外側', x: 27, y: b, heading: 0, tack: 'starboard' },
+    { id: 'A', label: a === b ? 'B艇と横に並ぶ' : '右の艇', x: 43, y: a, heading: 0, tack: 'starboard' },
+    { id: 'B', label: b - a > 14.1 ? '船首はA艇の舵より下' : '左の艇', x: 27, y: b, heading: 0, tack: 'starboard' },
   ],
 })
 
@@ -117,7 +146,9 @@ const markChoices = ['B艇がA艇に与える', 'A艇がB艇に与える', 'こ�
 const marks: QuizQuestion[] = [
   {
     id: 'zone-unknown', category: 'rule', skill: 'mark-room', difficulty: 3,
-    prompt: '2艇が同じ側に回るマーク。記録は現在の1枚だけです。今はA艇が内側。どちらがマークルームを与える？',
+    prompt: 'マークを右に見て回る2艇。どちらがマークルームを与える？',
+    context: '同じタックのままゾーン内。回航前で余地は十分。最初にゾーンに達した時の記録はありません。',
+    reviewTitle: '回航の記録ウ｜マークルーム',
     diagram: finish, choices: markChoices, correctIndex: 2,
     conclusion: 'この写真だけでは決められません。最初の艇がゾーンに達した瞬間の映像や証言を確認します。',
     points: ['その時すでにA艇が内側で重なっていたのか', 'B艇が先に重なりなしで入り、後からA艇が追いついたのか', '事実を集めた後も重なりの成立・解消が間に合ったか合理的な疑いが残れば、間に合わなかったと扱う'],
@@ -131,10 +162,10 @@ const marks: QuizQuestion[] = [
   },
   ...([true, false] as const).map((early): QuizQuestion => ({
     id: early ? 'zone-early' : 'zone-late', category: 'rule', skill: 'mark-room', difficulty: 3,
-    reviewTitle: early ? 'A艇が先にゾーンに到達。マークルームを与えるのは？' : 'B艇が先にゾーンに到達。マークルームを与えるのは？',
-    prompt: '両艇は同じタックのまま、マークを右に見て回ります。最初の艇がゾーンに達した時と現在を比べてください。誰がマークルームを与える？',
-    context: '進入後にゾーンを出た艇はなく、回航はこれから。初めから十分な余地があります。',
-    earlier: { title: '最初の到達', diagram: early ? zoneScene(77.4, 80) : zoneScene(86, 66) },
+    reviewTitle: '回航の記録' + (early ? 'ア' : 'イ') + '｜マークルーム',
+    prompt: 'マークを右に見て回る2艇。どちらがマークルームを与える？',
+    context: '同じタックのままゾーンを出ず、回航前。初めから余地は十分です。',
+    earlier: { title: '最初の到達', startAtCurrent: true, diagram: early ? zoneScene(77.4, 80) : zoneScene(86, 66) },
     diagram: finish, choices: markChoices, correctIndex: early ? 0 : 1,
     conclusion: early
       ? 'A艇がゾーンに達した時にすでに重なっています。その時の外側艇Bが、内側艇Aにマークルームを与えます。'
@@ -219,4 +250,45 @@ const courseCases = histories.map((record, index): QuizQuestion => ({
   formal: '規則17・11・16.1、定義「クリア・アスターン」「プロパー・コース」',
 }))
 
-export const decisionCases = [...timeline, ...pass, ...marks, ...courseCases]
+// The minute after removal is an expectation, not evidence of a warning.
+export const restartIds = (flag: 'ap' | 'n') =>
+  ['class', 'again', 'missing'].map(event => 'restart-' + flag + '-' + event)
+
+const restarts = (['ap', 'n'] as const).flatMap(flag => {
+  const postponed = flag === 'ap'
+  const name = postponed ? 'AP' : 'N'
+  const minute = postponed ? '10:16' : '13:42'
+  const events = ['自分のクラス旗が揚がる', 'AP単独が揚がる', '映像が途切れ、旗は見えない']
+  const results = [
+    '自分のクラスの予告を確認。ここから5分を計ります。',
+    '新たな延期です。計時を始めず、次の信号を確認します。',
+    '予告の予定時刻ですが、再延期や中止もあり得ます。目視した人や別の映像で旗を確認します。',
+  ]
+  return restartIds(flag).map((id, index): QuizQuestion => ({
+    ...start, id, comparison: 'restart',
+    prompt: '標準の5分方式。' + minute + 'の時点で、どう判断する？',
+    reviewTitle: name + '降下後の記録' + ['ア', 'イ', 'ウ'][index],
+    events: [
+      { time: postponed ? '10:08' : '13:20', text: postponed ? '予告前、AP単独・2声' : 'レース中、N単独・3声', flag },
+      { time: postponed ? '10:15' : '13:41', text: name + '降下・1声' },
+      { time: minute, text: events[index]! + '。音の記録なし', flag: index === 1 ? 'ap' : undefined },
+    ],
+    choices: ['予告を確認、5分を計る', '延期を確認、次の信号を待つ', '記録だけでは予告の有無を決められない'],
+    correctIndex: index,
+    conclusion: results[index]!,
+    points: [
+      postponed ? 'APはスタート前の延期' : 'Nで進行中のレースは中止。スタート・エリアに戻る',
+      '単独の' + name + '降下から1分後に予告するのが原則。そこで延期や中止があれば予告は出ない',
+      '予告の時刻は目で見た信号で取る。音がないことだけで判定しない',
+    ],
+    formal: 'レース信号「' + (postponed ? '延期信号' : '中止信号') + '」・規則26・' + (postponed ? '27.3' : '32.3'),
+    observation: {
+      prompt: '判断に使った1分後の記録は？',
+      choices: ['自分のクラス旗の掲揚', 'APの掲揚', '旗が記録されていない'],
+      correctIndex: index,
+      feedback: ['クラス旗は降下と掲揚を区別します。', 'APは予告の代わりに出ることがあります。', '音の記録がなくても映像で旗を確認できる場合があります。'],
+    },
+  }))
+})
+
+export const decisionCases = [...timeline, ...pass, ...marks, ...courseCases, ...restarts]

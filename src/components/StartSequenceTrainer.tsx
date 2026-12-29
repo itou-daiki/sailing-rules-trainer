@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { FlagArtwork } from './FlagArtwork'
+import type { Preparation } from '../data/decisionCases'
 import { SoundExample } from './SoundExample'
 
 const sequenceSteps = [
@@ -18,7 +19,7 @@ const preparations = [
   { id: 'black', name: '黒旗', action: '三角形に艇体が入って識別されると原則失格。ゼネラル・リコールでも同じレースに再出走できない。' },
 ] as const
 
-export function StartSequenceTrainer({ onPractice }: { onPractice: () => void }) {
+export function StartSequenceTrainer({ onPractice }: { onPractice: (prep: Preparation) => void }) {
   const [activeIndex, setActiveIndex] = useState(0)
   const [prep, setPrep] = useState<(typeof preparations)[number]>(preparations[0])
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
@@ -88,7 +89,7 @@ export function StartSequenceTrainer({ onPractice }: { onPractice: () => void })
         <small>時刻は目で見る信号が基準。予告の時刻はレース公示・帆走指示書で確認。
           {['z', 'zi', 'u', 'black'].includes(prep.id) && '三角形の頂点はライン両端と第1マーク。'}
         </small>
-        <button type="button" className="button button--line" onClick={onPractice}>スタート信号を練習（I旗の例）</button>
+        <button type="button" className="button button--line" onClick={() => onPractice(prep.id)}>スタート信号を練習（{prep.name}）</button>
       </div>
     </section>
   )

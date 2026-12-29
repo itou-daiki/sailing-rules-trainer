@@ -85,18 +85,18 @@ export function ScenarioBoard({ boatClass, diagram: current, earlier }: Scenario
         )}
         {boats.map(boat => {
           const neighbour = boats.find(other => other.id !== boat.id && Math.abs(other.y - boat.y) < length)
-          const offset = boat.x < (neighbour?.x ?? 50) ? -1 : 1
+          const offset = boat.x < (neighbour?.x ?? (mark?.zone ? 35 : 50)) ? -1 : 1
           return <Boat key={boat.id} boat={boat} boatClass={boatClass} length={length} offset={offset} />
         })}
       </svg>
       <figcaption aria-live="polite">
         <div className="scenario-board__key">
-          {boats.map(boat => <strong key={boat.id}>{boat.id}艇 {boat.label}</strong>)}
+          {boats.map(boat => <strong key={boat.id} className={'is-' + boat.tack}>{boat.id}艇 {boat.label}</strong>)}
         </div>
         <span>{boatClass}モデル ／ 風は{direction.from}から</span>
         {mark?.zone && <span>破線はマークに近い艇の3艇身。艇体の一部が入る時を見る。</span>}
-        <span>ポートタック（赤い縁）では帆が右舷側</span>
-        <span>スターボードタック（青い縁）では帆が左舷側</span>
+        {boats.some(boat => boat.tack === 'port') && <span>赤枠 ／ この図では帆が右舷側</span>}
+        {boats.some(boat => boat.tack === 'starboard') && <span>青枠 ／ この図では帆が左舷側</span>}
       </figcaption>
     </figure>
   )

@@ -775,11 +775,13 @@ a {
   padding: 10px 14px;
   color: #fff;
   background: var(--navy);
-  transform: translateY(-160%);
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 
 .skip-link:focus {
-  transform: translateY(0);
+  clip-path: none;
+  pointer-events: auto;
 }
 
 .app-shell {
@@ -5572,7 +5574,6 @@ a {
 .history-context { grid-template-columns: 1fr; margin-bottom: 16px; }
 .history-context > span { padding: 7px 12px; font: 700 13px/1.5 var(--suite-type); letter-spacing: normal; }
 .history-context > p { padding: 10px 12px; font-size: 14px; line-height: 1.6; }
-.scenario-board figcaption { font-size: 13px; }
 .scenario-board__zone-label { fill: #9f2317; font-size: 4.6px; }
 @media (min-width: 961px) {
   .sequence-brief { min-height: 220px; }
@@ -5600,4 +5601,47 @@ a {
   background-position: right 16px center, right 10px center;
   background-size: 6px 6px;
   background-repeat: no-repeat;
+}
+
+.result-sources { display: flex; flex-wrap: wrap; gap: 12px 24px; font-size: 14px; }
+.result-sources a { padding-block: 10px; text-decoration: underline; }
+.signal-practice { margin-top: 16px; }
+.filter-strip { flex-wrap: wrap; overflow: visible; }
+.filter-strip__button { min-height: 44px; font-size: 14px; }
+.race-events {
+  margin: 18px 0 24px;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--navy);
+}
+.race-events li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.race-events time { color: var(--sea); font-weight: 800; font-variant-numeric: tabular-nums; }
+.race-events li > span { flex: 1; text-wrap: pretty; }
+.race-events .flag-artwork { margin: 0; padding: 0; width: 58px; }
+.race-events .flag-artwork svg { width: 100%; left: 0; }
+.race-events .flag-artwork__halyard { display: none; }
+.prep-pair { display: flex; gap: 8px; justify-content: center; }
+.prep-pair .flag-artwork { width: min(46%, 160px); }
+.review-time { display: block; margin: 2px 0 6px; font-weight: 600; font-size: 13px; }
+.session-label, .question-meta > span { font-size: 12px; letter-spacing: normal; }
+.scenario-board figcaption { font-size: 14px; }
+.scenario-board__key strong { border-bottom: 3px solid var(--blue); }
+.scenario-board__key strong.is-port { border-color: var(--red); }
+.scenario-board__wind-label { font-size: 5.3px; }
+.scenario-board__boat-id { font-size: 5.5px; }
+@media (max-width: 640px) {
+  .filter-strip { margin-inline: 0; padding-left: 0; }
+  .filter-strip__button { flex: 1 0 auto; justify-content: center; gap: 6px; padding: 9px 8px; }
+  .signal-practice { width: 100%; }
+  .scenario-board { margin-block: 12px 16px; }
+  .session-header .text-button { flex-shrink: 0; }
+  .session-header > div { min-width: 0; }
 }

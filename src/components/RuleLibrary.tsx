@@ -9,7 +9,7 @@ const ruleGroups = [
   {
     label: 'まず覚える',
     title: 'タックと艇の位置',
-    description: '規則10〜13。帆の左右と、横・前後・タック中を見ます。',
+    description: '規則10〜13。風向と、横・前後・タック中を見ます。',
     rules: rulesWithIds(['r10', 'r11', 'r12', 'r13']),
   },
   {
@@ -68,7 +68,7 @@ export function RuleLibrary({ boatClass, onBoatClassChange, onPractice }: RuleLi
           <p className="eyebrow">FIRST RULES / WHEN BOATS MEET</p>
           <h1 id="rules-title">初めてでも、まず3つ見ればいい</h1>
           <p className="lead">
-            規則番号はあとで大丈夫。帆の位置、艇どうしの位置、動きの変化を順番に見ます。
+            規則番号はあとで大丈夫。風向、艇どうしの位置、動きの変化を順番に見ます。
           </p>
         </div>
         <div className="section-heading__actions">

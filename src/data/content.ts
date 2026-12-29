@@ -76,6 +76,7 @@ export interface BoatPosition {
 export interface ScenarioDiagram {
   windDirection: 'north' | 'south' | 'east' | 'west'
   boats: BoatPosition[]
+  positionDescription?: string
   mark?: { x: number; y: number; zone?: boolean }
   obstruction?: { x: number; y: number; width: number; height: number; label: string }
   path?: { boat: 'A' | 'B'; d: string }
@@ -116,6 +117,7 @@ export interface QuizQuestion {
   prompt: string
   context?: string
   reviewTitle?: string
+  comparison?: 'proper-course'
   choices: string[]
   correctIndex: number
   conclusion: string
@@ -125,7 +127,7 @@ export interface QuizQuestion {
   observation?: ObservationCheck
   flagId?: string
   diagram?: ScenarioDiagram
-  earlier?: { title: string; diagram: ScenarioDiagram }
+  earlier?: { title: string; diagram: ScenarioDiagram; startAtCurrent?: boolean }
 }
 
 export const skillDefinitions: SkillDefinition[] = [
@@ -620,10 +622,10 @@ export const coreRules: CoreRule[] = [
     id: 'r17',
     number: '17',
     title: '同一タックでのプロパー・コース',
-    takeaway: '後ろから風下側に重なった艇は、相手がいなくても選ぶ進路より上り過ぎない。',
+    takeaway: '同じタックで、完全に後ろから自艇の2艇身以内で風下に重なった艇は、原則としてプロパー・コースより上らない。',
     example: '追いついて風下側へ入った艇は、相手を押し上げるためだけに大きくラフできない場合がある。',
     lookFor: ['後ろからオーバーラップしたか', '2艇身以内だったか', 'オーバーラップが続いているか'],
-    caution: '成立条件が多い。単に「風下艇はラフできない」と覚えない。',
+    caution: '同じタック、重なり、距離が続く間の制限。上ることですぐ相手の後ろを通る場合は例外。スタート信号前にはプロパー・コースがない。',
   },
   {
     id: 'r18',
@@ -1294,7 +1296,7 @@ export const quizQuestions: QuizQuestion[] = [
       windDirection: 'east',
       boats: [
         { id: 'A', label: '風上', x: 64, y: 48, heading: 0, tack: 'starboard' },
-        { id: 'B', label: '風下・後方から', x: 36, y: 52, heading: 0, tack: 'starboard' },
+        { id: 'B', label: '風下', x: 36, y: 52, heading: 0, tack: 'starboard' },
       ],
     },
   },

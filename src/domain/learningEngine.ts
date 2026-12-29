@@ -366,7 +366,17 @@ export const arrangeChoices = (questions: QuizQuestion[], seed: string): QuizQue
     return { indexes, position }
   }
 
-  return questions.map(question => {
+  // The same first frame must not identify the answer by the case number.
+  const ordered = [...questions]
+  if (ordered.every(q => q.comparison === 'proper-course')) {
+    for (let i = ordered.length - 1; i > 0; i--) {
+      const j = stringHash(`${seed}:history:${i}`) % (i + 1)
+      const temp = ordered[i]!
+      ordered[i] = ordered[j]!
+      ordered[j] = temp
+    }
+  }
+  return ordered.map(question => {
     const { indexes, position } = order(question.id, 'decision', question.choices, question.correctIndex)
     const item = { ...question, choices: indexes.map(i => question.choices[i]!), correctIndex: position }
     const feedback = question.choiceFeedback
@@ -411,6 +421,8 @@ export const selectPracticeQuestions = (
   } = options
   const candidates = questions.filter(
     (question) =>
+      // Keep the first attempt together. Answered cases can come back for review.
+      (!question.comparison || Boolean(progress.answers[question.id])) &&
       (!category || question.category === category) &&
       (!skills || skills.includes(question.skill)) &&
       (!difficulties || difficulties.includes(question.difficulty)) &&

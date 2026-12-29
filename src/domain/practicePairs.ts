@@ -1,7 +1,7 @@
 import { quizQuestions, type QuizQuestion } from '../data/content'
+import { courseComparison } from '../data/decisionCases'
 
 const pairs = [
-  ['pass-low', 'pass-high'],
   ['zone-early', 'zone-late'],
   ['start-u-recall', 'q-black-after-recall'],
   ['q-i-return-route', 'start-zi'],
@@ -24,7 +24,6 @@ const pairs = [
   ['q-r14-contact', 'q-r14-right-not-contact'],
   ['q-r15-room', 'q-r15-exception'],
   ['q-r16-course-change', 'q-r16-escape'],
-  ['q-r17-proper-course', 'q-r17-trigger'],
   ['q-r18-opposite-tacks-beat', 'q-r18-tack-in-zone'],
   ['q-r18-overlap-changes', 'q-r18-room-given'],
   ['q-r44-clear-first', 'q-r44-turn-elements'],
@@ -41,6 +40,10 @@ const pairs = [
 
 // A follow-up can also change the type of evidence or the applicable rule.
 const followUps: Record<string, string[]> = {
+  'pass-low': courseComparison,
+  'pass-high': courseComparison,
+  'q-r17-proper-course': courseComparison,
+  'q-r17-trigger': courseComparison,
   'zone-unknown': ['zone-early', 'zone-late'],
   'q-r18-first-zone-clear': ['zone-early'],
   'q-r18-inside-overlap': ['zone-late'],
@@ -68,6 +71,7 @@ export function questionsById(ids: string[]) {
 }
 
 export function compareWith(item: QuizQuestion) {
+  if (item.comparison === 'proper-course') return questionsById(courseComparison.filter(id => id !== item.id))
   const group = pairs.find(ids => ids.includes(item.id))
   if (group) return questionsById(group.filter(id => id !== item.id))
   return questionsById(followUps[item.id] ?? [])

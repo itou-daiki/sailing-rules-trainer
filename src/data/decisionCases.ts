@@ -154,4 +154,69 @@ const marks: QuizQuestion[] = [
   })),
 ]
 
-export const decisionCases = [...timeline, ...pass, ...marks]
+// RRS 2025–2028, definitions Clear Astern and Proper Course, rules 11, 16.1, 17.
+// 20 units per hull. A 30-unit longitudinal gap clears both hull and rudder.
+function parallel(a: number, b: number): ScenarioDiagram {
+  return {
+    windDirection: 'west',
+    positionDescription: '船首は上向き。' + (a === b
+      ? '船首は横一列。'
+      : (a < b ? 'A艇の船首はB艇' : 'B艇の船首はA艇') + 'の船首より1.5艇身上。'),
+    boats: [
+      { id: 'A', label: '左側', x: 36, y: a, heading: 0, tack: 'port' },
+      { id: 'B', label: '右側', x: 64, y: b, heading: 0, tack: 'port' },
+    ],
+  }
+}
+
+const alongside = parallel(31, 31)
+const histories = [
+  {
+    id: 'course-from-leeward', before: parallel(50, 80), answer: 0,
+    conclusion: '風下のB艇が完全に後ろから重なったので、B艇はプロパー・コースより風上を帆走しません。',
+    reason: '同じタックで重なり、2艇身以内のままです。上ることですぐにA艇の後ろを通る例外にも当たりません。',
+  },
+  {
+    id: 'course-from-windward', before: parallel(80, 50), answer: 1,
+    conclusion: '後ろから重なったのは風上のA艇。風下のB艇には、この制限はかかりません。',
+    reason: 'B艇は最初から前にいました。航路権のあるB艇も進路変更時はA艇に避ける余地を残します。',
+  },
+  {
+    id: 'course-unseen', answer: 2,
+    conclusion: '今の風下艇はB艇です。重なる前にどちらが完全に後ろだったかは、今の位置からは決められません。',
+    reason: '直前の映像や両艇の証言で、どちらの船首が相手の通常位置の装備を含む最後端より後ろだったかを確かめます。',
+  },
+]
+
+export const courseComparison = histories.map(item => item.id)
+const courseCases = histories.map((record, index): QuizQuestion => ({
+  id: record.id, category: 'rule', skill: 'rule-limitations', difficulty: 3,
+  comparison: 'proper-course',
+  reviewTitle: '並走の記録' + ['ア', 'イ', 'ウ'][index] + '｜B艇の進路',
+  prompt: 'B艇に「プロパー・コースより上らない」という制限がかかる？',
+  context: 'スタート信号後、同じタックで直進。重なってからはB艇の2艇身以内で並走を続けています。B艇は上ってもすぐにはA艇の後ろを通りません。'
+    + (record.before ? '' : '（直前の記録なし）'),
+  earlier: record.before ? { title: '重なる前', diagram: record.before, startAtCurrent: true } : undefined,
+  diagram: alongside,
+  choices: ['制限がかかる', 'この制限はかからない', 'この記録だけでは決められない'],
+  correctIndex: record.answer,
+  observation: {
+    prompt: '重なる直前について、記録から言えることは？',
+    choices: ['B艇が後ろにいた', 'A艇が後ろにいた', 'どちらが後ろか分からない'],
+    correctIndex: record.answer,
+    feedback: [
+      record.before ? '直前の船首と相手の最後端を比べます。' : '今の風下艇が後ろにいたとは限りません。',
+      record.before ? '風の来る側と、直前の前後関係は別に見ます。' : '今の風上艇が後ろにいたとは限りません。',
+      record.before ? '「重なる前」に戻り、両艇の前後を確かめましょう。' : '今の位置と、記録にない経過を区別できています。',
+    ],
+  },
+  conclusion: record.conclusion,
+  points: [
+    record.reason,
+    'プロパー・コースは、ここではA艇がいなければB艇が最も早くコースを帆走するために選ぶ進路です。',
+    '今は風上のA艇が避けます。B艇の進路の制限とは別の判断です。',
+  ],
+  formal: '規則17・11・16.1、定義「クリア・アスターン」「プロパー・コース」',
+}))
+
+export const decisionCases = [...timeline, ...pass, ...marks, ...courseCases]

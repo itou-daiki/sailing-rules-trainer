@@ -5568,6 +5568,10 @@ a {
 .weak-list li { grid-template-columns: 78px 1fr auto; }
 .weak-list li p, .weak-list li span, .feedback-row p, .feedback-row ul { font-size: 15px; }
 .answer-review .flag-artwork { margin-top: 18px; }
+.history-answer { display: block; margin-top: 6px; color: var(--ink); line-height: 1.6; }
+.history-context { grid-template-columns: 1fr; margin-bottom: 16px; }
+.history-context > span { padding: 7px 12px; font: 700 13px/1.5 var(--suite-type); letter-spacing: normal; }
+.history-context > p { padding: 10px 12px; font-size: 14px; line-height: 1.6; }
 .scenario-board figcaption { font-size: 13px; }
 .scenario-board__zone-label { fill: #9f2317; font-size: 4.6px; }
 @media (min-width: 961px) {

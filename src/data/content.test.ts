@@ -9,9 +9,9 @@ import {
 } from './content'
 
 describe('教材データ', () => {
-  it('88問すべてに一意なIDと有効な正解を持つ', () => {
-    expect(quizQuestions).toHaveLength(88)
-    expect(new Set(quizQuestions.map((question) => question.id)).size).toBe(88)
+  it('91問すべてに一意なIDと有効な正解を持つ', () => {
+    expect(quizQuestions).toHaveLength(91)
+    expect(new Set(quizQuestions.map((question) => question.id)).size).toBe(91)
 
     for (const question of quizQuestions) {
       expect(question.choices.length).toBeGreaterThanOrEqual(2)

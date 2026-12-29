@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { quizQuestions, type QuizQuestion } from '../data/content'
 import { PracticeSession } from './PracticeSession'
@@ -189,4 +189,41 @@ it('延期の問題は、問題文と同じ数字旗3を図と振り返りに示
   fireEvent.click(screen.getByText('結果を見る'))
   fireEvent.click(screen.getByText(/第1問/))
   expect(screen.getByRole('img', { name: /数字旗3の図/ })).toBeVisible()
+})
+
+it('同じ現在図の比較では全問を決めるまで正解・理由を示さず、情報不足を正答として採点する', async () => {
+  const { compareWith } = await import('../domain/practicePairs')
+  const cases = compareWith(quizQuestions.find(q => q.id === 'pass-low')!)
+  const onAnswer = vi.fn()
+  render(<PracticeSession boatClass="470" questions={cases} reasoningOrder="decide-first"
+    onAnswer={onAnswer} onFinish={vi.fn()} onRetry={vi.fn()} retryLabel="もう一度解く" />)
+  const current: string[] = []
+  for (const item of cases) {
+    const image = screen.getByRole('img')
+    current.push(image.getAttribute('aria-label')!)
+    expect(screen.queryByText(/規則17|B艇が後ろ|A艇が後ろ/)).toBeNull()
+    expect(screen.queryByRole('group', { name: '判断材料の選択肢' })).toBeNull()
+    if (item.earlier) {
+      expect(screen.getByRole('button', { name: /現在/, pressed: true })).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: /重なる前/ }))
+      expect(image.getAttribute('aria-label')).not.toBe(current[0])
+    } else {
+      expect(screen.queryByRole('button', { name: /重なる前/ })).toBeNull()
+      expect(screen.getByText(/直前の記録なし/)).toBeVisible()
+    }
+    const choices = within(screen.getByRole('group', { name: '選択肢' }))
+    fireEvent.click(choices.getAllByRole('button')[item.correctIndex]!)
+    expect(choices.getAllByRole('button').every(b => b.hasAttribute('disabled'))).toBe(true)
+    const facts = within(screen.getByRole('group', { name: '判断材料の選択肢' }))
+    fireEvent.click(facts.getAllByRole('button')[item.observation!.correctIndex]!)
+    expect(document.querySelector('.is-correct, .is-wrong, .feedback-sheet')).toBeNull()
+    fireEvent.click(screen.getByText('自信あり'))
+    expect(onAnswer).toHaveBeenCalledWith(item.id, { isCorrect: true, observationCorrect: true, confidence: 'sure' })
+  }
+  expect(new Set(current).size).toBe(1)
+  expect(screen.getByLabelText('判断材料の正答3/3')).toBeVisible()
+  expect(screen.getByLabelText('正答率100%')).toBeInTheDocument()
+  expect(screen.getByText(/B艇が後ろ.*→.*制限がかかる/)).toBeVisible()
+  expect(screen.getByText(/A艇が後ろ.*→.*制限はかからない/)).toBeVisible()
+  expect(screen.getByText(/分からない.*→.*決められない/)).toBeVisible()
 })

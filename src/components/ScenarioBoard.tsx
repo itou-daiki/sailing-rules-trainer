@@ -36,12 +36,12 @@ function Boat({ boat, boatClass, length, offset }: { boat: BoatPosition; boatCla
 }
 
 export function ScenarioBoard({ boatClass, diagram: current, earlier }: ScenarioBoardProps) {
-  const [showCurrent, setShowCurrent] = useState(false)
+  const [showCurrent, setShowCurrent] = useState(earlier?.startAtCurrent ?? false)
   const diagram = !showCurrent && earlier ? earlier.diagram : current
   const { mark, obstruction, path, boats } = diagram
   const direction = wind[diagram.windDirection]
   const length = mark?.zone ? 12 : 20
-  const description = boats.map(boat =>
+  const description = (diagram.positionDescription ?? '') + boats.map(boat =>
     boat.id + '艇 ' + boat.label + '、帆は' + (boat.tack === 'port' ? '右舷' : '左舷') + '側',
   ).join('。')
   return (

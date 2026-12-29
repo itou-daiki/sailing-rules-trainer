@@ -47,9 +47,12 @@ export function PracticeSession(props: PracticeSessionProps) {
   const [retry, setRetry] = useState<{ items: QuizQuestion[]; title: string; key: number } | null>(null)
   const origin = useRef<HTMLElement | null>(null)
   const review: Review = (items, title) => {
-    if (!retry) origin.current = document.querySelector('.answer-review details[open] summary') ?? document.querySelector('.answer-review > button')
+    if (!retry) origin.current = document.activeElement?.closest('details')?.querySelector('summary')
+      ?? document.querySelector('.answer-review details[open] summary') ?? document.querySelector('.answer-review > button')
     const key = (retry?.key ?? 0) + 1
-    setRetry({ items: arrangeChoices(items, String(Date.now())), title, key })
+    const seed = props.shareUrl && items.every(q => q.comparison)
+      ? props.shareUrl + ':' + key : String(Date.now())
+    setRetry({ items: arrangeChoices(items, seed), title, key })
   }
   const back = () => {
     setRetry(null)
@@ -109,8 +112,9 @@ function Round({
 
   const question = questions[questionIndex]
   const observationTotal = questions.filter((item) => item.observation).length
-  const independentMode = reasoningOrder === 'decide-first'
-  const intermediate = independentMode && !retryLabel
+  const compareHistories = questions.length > 1 && questions.every(item => item.comparison === 'proper-course')
+  const independentMode = reasoningOrder === 'decide-first' || compareHistories
+  const intermediate = independentMode && !retryLabel && !compareHistories
   if (!question) {
     return (
       <section className="empty-state">
@@ -229,7 +233,8 @@ function Round({
           </aside>
         ) : null}
         <section className="answer-review" aria-label="問題ごとの振り返り">
-          <h2>答えと理由を見直す</h2>
+          <h2>{compareHistories ? '答え合わせ｜重なる前と今' : '答えと理由を見直す'}</h2>
+          {compareHistories && <p>今はどの図も、風上のA艇が避けます。風下のB艇にかかる制限は、重なる前の位置で判断します。</p>}
           {onReview && revisit.length > 0 && <button type="button" className="button button--ink"
             onClick={() => onReview(revisit, '誤答・推測の復習')}>
             誤答・根拠の誤り・推測を解き直す（{revisit.length}問）
@@ -244,6 +249,9 @@ function Round({
                   第{index + 1}問 {choice === item.correctIndex ? '結論は正解' : '結論を復習'}
                   {evidence && (observed === evidence.correctIndex ? '・判断材料は正解' : '・判断材料を復習')}
                   {certainty === 'guess' && '（推測）'}
+                  {compareHistories && evidence && <span className="history-answer">
+                    {evidence.choices[evidence.correctIndex]} → {item.choices[item.correctIndex]}
+                  </span>}
                 </summary>
                 <strong>{item.prompt}</strong>
                 <QuestionFlag question={item} />
@@ -268,7 +276,7 @@ function Round({
                     この1問を解き直す
                   </button>
                   {!!related.length && <button type="button" className="button button--ink" onClick={() => onReview(related, '別の場面で判断')}>
-                    別の場面で試す（{related.length}問）
+                    {related[0]?.comparison ? '同じ現在図で比べる' : '別の場面で試す'}（{related.length}問）
                   </button>}
                 </div>}
               </details>
@@ -299,21 +307,19 @@ function Round({
   const answered = confidence !== null
   const isCorrect = selectedIndex === question.correctIndex
   const observation = question.observation
-  const decideFirst = independentMode && Boolean(observation)
+  const decideFirst = (independentMode || Boolean(question.comparison)) && Boolean(observation)
 
   const submitConfidence = (value: Confidence) => {
     if (selectedIndex === null || answered) return
     const correct = selectedIndex === question.correctIndex
     const observedCorrect = !observation || observationIndex === observation.correctIndex
-    setConfidence(value)
+    if (!compareHistories) setConfidence(value)
     setAnswers(previous => [...previous, {
       item: question, choice: selectedIndex, observed: observationIndex, certainty: value,
     }])
-    if (!correct || !observedCorrect) {
-      setMissedSkills((skills) =>
-        skills.includes(question.skill) ? skills : [...skills, question.skill],
-      )
-    }
+    const missed = (!correct || !observedCorrect) && !missedSkills.includes(question.skill)
+      ? [...missedSkills, question.skill] : missedSkills
+    setMissedSkills(missed)
     onAnswer(question.id, {
       isCorrect: correct,
       confidence: value,
@@ -321,6 +327,8 @@ function Round({
         ? { observationCorrect: observedCorrect }
         : {}),
     })
+    // Revealing either ruling here would solve the next, nearly identical scene.
+    if (compareHistories) moveNext(correctCount + Number(correct), missed)
   }
 
   const selectObservation = (choiceIndex: number) => {
@@ -328,9 +336,9 @@ function Round({
     setObservationIndex(choiceIndex)
   }
 
-  const moveNext = () => {
+  const moveNext = (score = correctCount, missed = missedSkills) => {
     if (questionIndex === questions.length - 1) {
-      onComplete?.(correctCount, questions.length, missedSkills)
+      onComplete?.(score, questions.length, missed)
       setFinished(true)
       return
     }
@@ -387,7 +395,7 @@ function Round({
           {onReview ? '練習を閉じる' : '元の結果に戻る'}
         </button>
         <div>
-          <p className="session-label">{sessionLabel}</p>
+          <p className="session-label">{compareHistories ? '同じ現在図で判断' : sessionLabel}</p>
           <div className="session-progress" aria-label={`${questionIndex + 1}問目、全${questions.length}問`}>
             <span>
               {String(questionIndex + 1).padStart(2, '0')} / {String(questions.length).padStart(2, '0')}
@@ -414,8 +422,10 @@ function Round({
           {question.prompt}
         </h1>
         {question.context ? (
-          <aside className="question-context" role="note" aria-labelledby="context-title">
-            <span id="context-title">{question.earlier ? 'この場面の条件' : 'ことばの補足'}</span>
+          <aside className={question.comparison ? 'question-context history-context' : 'question-context'} role="note" aria-labelledby="context-title">
+            <span id="context-title">{compareHistories
+              ? `第${questionIndex + 1}問 ／ ${questions.length}問を解いてから答え合わせ`
+              : question.earlier || question.comparison ? 'この場面の条件' : 'ことばの補足'}</span>
             <p>{question.context}</p>
           </aside>
         ) : null}
@@ -507,7 +517,7 @@ function Round({
               <span>正式な用語</span>
               <p>{question.formal}</p>
             </div>
-            <button type="button" className="button button--ink" onClick={moveNext}>
+            <button type="button" className="button button--ink" onClick={() => moveNext()}>
               {questionIndex === questions.length - 1 ? '結果を見る' : '次の問題へ'}
             </button>
           </div>

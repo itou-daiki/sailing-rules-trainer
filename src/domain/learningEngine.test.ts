@@ -3,6 +3,7 @@ import { quizQuestions, skillDefinitions } from '../data/content'
 import {
   LEGACY_STORAGE_KEY,
   STORAGE_KEY,
+  arrangeChoices,
   completeDiagnostic,
   createEmptyProgress,
   getDashboardStats,
@@ -239,7 +240,7 @@ it('根拠の誤りはすぐ復習し、推測や根拠の誤りで習得扱い�
 
 it('練習の並び替え後にも、選んだ文とその文への解説が一致する', () => {
   for (const seed of ['2026-12-29', 'private-retry', 'SG-ABC234']) {
-    const session = selectPracticeQuestions(quizQuestions, createEmptyProgress(), { seed, size: quizQuestions.length })
+    const session = arrangeChoices(quizQuestions, seed)
     for (const item of session) {
       const original = quizQuestions.find(q => q.id === item.id)!
       expect(item.choices[item.correctIndex]).toBe(original.choices[original.correctIndex])
@@ -253,4 +254,33 @@ it('練習の並び替え後にも、選んだ文とその文への解説が一�
       }
     }
   }
+})
+
+it('未回答の比較は通常出題や部活コードから分け、回答後の誤りは個別に復習できる', () => {
+  const options = { skills: ['rule-limitations' as const], size: 6, seed: 'LM-S6SH77' }
+  const team = selectTeamChallengeQuestions(quizQuestions, options)
+  expect(team[5]?.id).toBe('q-r17-trigger')
+  expect(team.some(q => q.comparison)).toBe(false)
+  const progress = recordAnswer(createEmptyProgress(), 'course-unseen', false)
+  const next = selectPracticeQuestions(quizQuestions, progress, { ...options, size: 20 })
+  expect(next[0]?.id).toBe('course-unseen')
+  expect(next.filter(q => q.comparison)).toHaveLength(1)
+})
+
+it('比較の出題順は固定せず、同じ種で出題と正答の対応を再現する', () => {
+  const cases = quizQuestions.filter(q => q.comparison === 'proper-course')
+  const firstIds = new Set<string>()
+  for (let i = 0; i < 32; i++) {
+    const seed = 'compare-' + i
+    const round = arrangeChoices(cases, seed)
+    firstIds.add(round[0]!.id)
+    expect(round).toEqual(arrangeChoices(cases, seed))
+    for (const item of round) {
+      const source = cases.find(q => q.id === item.id)!
+      expect(item.choices[item.correctIndex]).toBe(source.choices[source.correctIndex])
+      const check = item.observation!
+      expect(check.choices[check.correctIndex]).toBe(source.observation!.choices[source.observation!.correctIndex])
+    }
+  }
+  expect(firstIds.size).toBe(3)
 })

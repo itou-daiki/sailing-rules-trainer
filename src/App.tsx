@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { TrainingIcon } from './components/TrainingIcon'
+import { ScenarioBoard } from './components/ScenarioBoard'
 import { LearningPath } from './components/LearningPath'
 import { PracticeSession } from './components/PracticeSession'
 import { RuleLibrary } from './components/RuleLibrary'
@@ -95,13 +97,16 @@ function restoreSession() {
   }
 }
 
-const navItems: Array<{ id: Exclude<Page, 'practice'>; number: string; label: string }> = [
-  { id: 'home', number: '01', label: 'ホーム' },
-  { id: 'learn', number: '02', label: 'コース' },
-  { id: 'signals', number: '03', label: '信号旗' },
-  { id: 'rules', number: '04', label: 'ルール' },
-  { id: 'progress', number: '05', label: '記録' },
+const navItems: Array<{ id: Exclude<Page, 'practice'>; label: string }> = [
+  { id: 'home', label: 'ホーム' },
+  { id: 'learn', label: 'コース' },
+  { id: 'signals', label: '信号旗' },
+  { id: 'rules', label: 'ルール' },
+  { id: 'progress', label: '記録' },
 ]
+
+const firstPractice = ['q-r10-port-starboard', 'q-r11-windward', 'q-r12-astern', 'q-r13-tacking', 'q-r16-course-change']
+const firstDiagram = questionsById(firstPractice)[0]!.diagram!
 
 const dailySession: SessionConfig = { label: '今日の5問', size: 5 }
 
@@ -135,6 +140,7 @@ const loadInitialBoatClass = (): BoatClass => {
 
 export default function App() {
   const [page, setPage] = useState<Page>(pageFromHash)
+  const [teamCode, setTeamCode] = useState(() => teamChallengeCodeFromHash(window.location.hash))
   const [progress, setProgress] = useState<LearningProgress>(loadInitialProgress)
   const [boatClass, setBoatClass] = useState<BoatClass>(loadInitialBoatClass)
   const [sessionId, setSessionId] = useState(0)
@@ -149,6 +155,7 @@ export default function App() {
   useEffect(() => {
     const handleHashChange = () => {
       const next = pageFromHash()
+      if (next === 'team') setTeamCode(teamChallengeCodeFromHash(window.location.hash))
       if (next === 'practice') {
         const saved = restoreSession()
         if (!saved) {
@@ -160,14 +167,15 @@ export default function App() {
         setSessionId(id => id + 1)
       }
       setPage(next)
+      if (next !== 'practice') window.scrollTo({ top: 0, behavior: 'instant' })
     }
     window.addEventListener('hashchange', handleHashChange)
     return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
 
   const navigate = (nextPage: Exclude<Page, 'practice'>) => {
+    if (page === nextPage) window.scrollTo({ top: 0, behavior: 'instant' })
     window.location.hash = nextPage === 'home' ? '#/' : `#/${nextPage}`
-    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const handleBoatClassChange = (nextBoatClass: BoatClass) => {
@@ -211,10 +219,10 @@ export default function App() {
     if (retry) window.history.replaceState(state, '')
     else window.history.pushState(state, '', '#/practice')
     setPage('practice')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const startPractice = () => beginSession(dailySession)
+  const startIntro = () => beginSession({ label: '風と艇の位置を読む', size: firstPractice.length, questionIds: firstPractice })
 
   const startDiagnostic = () =>
     beginSession({
@@ -251,7 +259,6 @@ export default function App() {
 
   const openTeamChallenge = (code?: string) => {
     window.location.hash = code ? `#/team?code=${encodeURIComponent(code)}` : '#/team'
-    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const startTeamChallenge = (challenge: TeamChallengeData) => {
@@ -309,11 +316,11 @@ export default function App() {
       }}>
         本文へ移動
       </a>
-      {page !== 'practice' ? (
-        <header className="site-header">
-          <a className="dit-lab" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）">
-            <img src={`${import.meta.env.BASE_URL}dit-lab.png`} alt="" />
-          </a>
+      <header className={page === 'practice' ? 'site-header is-training' : 'site-header'}>
+        <a className="dit-lab" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）">
+          <img src={`${import.meta.env.BASE_URL}dit-lab.png`} alt="" />
+        </a>
+        {page === 'practice' ? <div className="brand"><strong>セーリング・ルール練習帳</strong></div> : <>
           <button className="brand" type="button" onClick={() => navigate('home')}>
             <span>
               <strong>セーリング・ルール練習帳</strong>
@@ -331,18 +338,20 @@ export default function App() {
                 aria-current={page === item.id ? 'page' : undefined}
                 onClick={() => navigate(item.id)}
               >
-                <span>{item.number}</span>
+                <TrainingIcon name={item.id} />
                 {item.label}
               </button>
             ))}
           </nav>
-        </header>
-      ) : null}
+        </>}
+      </header>
 
       <main id="main-content" tabIndex={-1} className={page === 'practice' ? 'main main--practice' : 'main'}>
         {saveFailed && <p className="save-warning" role="status">端末に保存できません。学習記録はこの画面を閉じるまで有効です。</p>}
         {page === 'home' ? (
           <HomePage
+            boatClass={boatClass}
+            onIntro={startIntro}
             progress={progress}
             stats={stats}
             onStart={() => startPractice()}
@@ -379,10 +388,7 @@ export default function App() {
           <RuleLibrary
             boatClass={boatClass}
             onBoatClassChange={handleBoatClassChange}
-            onPractice={() => beginSession({
-              label: '風と艇の位置を読む', size: 5,
-              questionIds: ['q-r10-port-starboard', 'q-r11-windward', 'q-r12-astern', 'q-r13-tacking', 'q-r16-course-change'],
-            })}
+            onPractice={startIntro}
           />
         ) : null}
         {page === 'progress' ? (
@@ -397,8 +403,8 @@ export default function App() {
         ) : null}
         {page === 'team' ? (
           <TeamChallenge
-            key={teamChallengeCodeFromHash(window.location.hash) ?? 'new'}
-            initialCode={teamChallengeCodeFromHash(window.location.hash)}
+            key={teamCode ?? 'new'}
+            initialCode={teamCode}
             onStart={startTeamChallenge}
             onCodeChange={openTeamChallenge}
             onBack={() => navigate('home')}
@@ -460,7 +466,7 @@ export default function App() {
                 aria-current={page === item.id ? 'page' : undefined}
                 onClick={() => navigate(item.id)}
               >
-                <span>{item.number}</span>
+                <TrainingIcon name={item.id} />
                 {item.label}
               </button>
             ))}
@@ -472,18 +478,22 @@ export default function App() {
 }
 
 interface HomePageProps {
+  boatClass: BoatClass
+  onIntro: () => void
   progress: LearningProgress
   stats: ReturnType<typeof getDashboardStats>
   onStart: () => void
   onIntermediate: () => void
   onCompare: () => void
   onDiagnostic: () => void
-  onNavigate: (page: 'learn' | 'signals' | 'rules') => void
+  onNavigate: (page: 'learn' | 'signals' | 'rules' | 'progress') => void
   onStartSequence: (prep: Preparation) => void
   onTeam: () => void
 }
 
 function HomePage({
+  boatClass,
+  onIntro,
   progress,
   stats,
   onStart,
@@ -494,135 +504,55 @@ function HomePage({
   onStartSequence,
   onTeam,
 }: HomePageProps) {
-  const hasDiagnostic = progress.diagnostic !== null
+  const reviewCount = reviewQueue(progress).length
   return (
     <>
-      <section className="hero">
-        <div className="hero__content">
-          <h1>信号旗と艇の位置から判断する</h1>
-          <p className="hero__lead">
-            解答後に、判断の根拠と規則番号を確認できます。
-          </p>
-          <div className="hero__actions">
-            <button
-              type="button"
-              className="button button--signal"
-              onClick={hasDiagnostic ? onStart : onDiagnostic}
-            >
-              {hasDiagnostic ? '今日の5問を始める' : `初めての人向け・${skillDefinitions.length}問で現在地を測る`}
-              <span aria-hidden="true">→</span>
-            </button>
-            <p>登録不要・記録はこの端末だけに保存</p>
-          </div>
-          <button type="button" className="hero__intermediate" onClick={onIntermediate}>
-            中級ケースを5問で判定 <span aria-hidden="true">→</span>
+      <section className="first-sail" aria-labelledby="first-title">
+        <div className="first-sail__chart">
+          <ScenarioBoard diagram={firstDiagram} boatClass={boatClass} crossing />
+        </div>
+        <div className="first-sail__start">
+          <p className="deck-heading"><TrainingIcon name="sail" /> 初めての練習</p>
+          <h1 id="first-title">どちらの艇が避ける？</h1>
+          <p>船首の向きと風を見て、A艇とB艇の動きを判断します。</p>
+          <button type="button" className="button button--ink" onClick={onIntro}>
+            艇図で始める（5問）<TrainingIcon name="next" />
           </button>
-          <button type="button" className="hero__intermediate" onClick={onCompare}>
-            追い越しと回航を図で比べる（5問） <span aria-hidden="true">→</span>
+          <button type="button" className="next-link" onClick={onDiagnostic}>
+            {progress.diagnostic ? '9問で現在地を測り直す' : '9問で現在地を測る'}
           </button>
         </div>
-        <aside className="hero__status" aria-label="学習状況">
-          <p>学習状況</p>
-          <dl>
-            <div>
-              <dt>今日の復習</dt>
-              <dd>{stats.due}<small>問</small></dd>
-            </div>
-            <div>
-              <dt>正答率</dt>
-              <dd>{stats.accuracy}%</dd>
-            </div>
-            <div>
-              <dt>連続日数</dt>
-              <dd>{stats.currentStreak}<small>日</small></dd>
-            </div>
-          </dl>
-        </aside>
+        <div className="first-sail__routes">
+          <button type="button" className="club-entry" onClick={onTeam}>
+            <TrainingIcon name="team" /><span>部活チャレンジ<small>コードで参加・共通の6問を作成</small></span><TrainingIcon name="next" />
+          </button>
+          <button type="button" onClick={() => onNavigate('progress')}>
+            <TrainingIcon name="review" /><span>間違い直し<small>{reviewCount ? '復習できる問題 ' + reviewCount + '問' : '学習記録を確認'}</small></span><TrainingIcon name="next" />
+          </button>
+        </div>
       </section>
-
       <StartSequenceTrainer onPractice={onStartSequence} />
-
-      <section className="team-invite" aria-labelledby="team-invite-title">
-        <div className="team-invite__body">
-          <p className="eyebrow">部活チャレンジ</p>
-          <h2 id="team-invite-title">部活で、全員に同じ6問を配る</h2>
-          <p>
-            アカウントも順位表も不要。まず各自で答え、最後に「どこを見たか」を比べます。
-          </p>
+      <section className="practice-links" aria-labelledby="route-title">
+        <h2 id="route-title">続きの練習</h2>
+        <div className="training-links">
+          <button type="button" onClick={onStart}>今日の5問を始める<TrainingIcon name="next" /></button>
+          <button type="button" onClick={onCompare}>追い越しと回航を図で比べる（5問）<TrainingIcon name="next" /></button>
+          <button type="button" onClick={onIntermediate}>中級ケースを5問で判定<TrainingIcon name="next" /></button>
         </div>
-        <ol className="team-invite__steps" aria-label="利用手順">
-          <li><span>01</span>コードを作る</li>
-          <li><span>02</span>一人で解く</li>
-          <li><span>03</span>理由を話す</li>
-        </ol>
-        <button type="button" className="button button--signal" onClick={onTeam}>
-          部活チャレンジを作る <span aria-hidden="true">→</span>
-        </button>
-      </section>
-
-      <section className="home-route" aria-labelledby="route-title">
-        <div className="section-heading">
-          <p className="eyebrow">練習メニュー</p>
-          <h2 id="route-title">テーマを選んで練習する</h2>
+        <div className="training-links">
+          <button type="button" onClick={() => onNavigate('learn')}><TrainingIcon name="learn" />学習コース</button>
+          <button type="button" onClick={() => onNavigate('signals')}><TrainingIcon name="signals" />信号旗を調べる</button>
+          <button type="button" onClick={() => onNavigate('rules')}><TrainingIcon name="rules" />基本ルール</button>
         </div>
-        <div className="route-grid">
-          <button type="button" className="route-panel route-panel--course" onClick={() => onNavigate('learn')}>
-            <span className="route-panel__number">01</span>
-            <span className="mini-log" aria-hidden="true"><i /><i /><i /><i /></span>
-            <span className="route-panel__body">
-              <strong>学習コース</strong>
-              <small>現在地 → 5分練習 → 復習</small>
-            </span>
-            <span className="route-panel__arrow" aria-hidden="true">→</span>
-          </button>
-          <button type="button" className="route-panel route-panel--signal" onClick={() => onNavigate('signals')}>
-            <span className="route-panel__number">02</span>
-            <span className="mini-flag" aria-hidden="true"><i /><i /><i /></span>
-            <span className="route-panel__body">
-              <strong>信号旗</strong>
-              <small>形 → 意味 → 艇上での行動</small>
-            </span>
-            <span className="route-panel__arrow" aria-hidden="true">→</span>
-          </button>
-          <button type="button" className="route-panel route-panel--rule" onClick={() => onNavigate('rules')}>
-            <span className="route-panel__number">03</span>
-            <span className="mini-course" aria-hidden="true"><i>A</i><i>B</i></span>
-            <span className="route-panel__body">
-              <strong>基本ルール</strong>
-              <small>タック → 重なり → マーク回航</small>
-            </span>
-            <span className="route-panel__arrow" aria-hidden="true">→</span>
-          </button>
-        </div>
-      </section>
-
-      <section className="learning-loop" aria-labelledby="loop-title">
-        <div>
-          <p className="eyebrow">TRAINING LOOP</p>
-          <h2 id="loop-title">答えて終わりにしない</h2>
-        </div>
-        <ol>
-          <li><span>01</span><strong>見る</strong><small>旗・風・艇の位置</small></li>
-          <li><span>02</span><strong>決める</strong><small>まず自分で選ぶ</small></li>
-          <li><span>03</span><strong>説明する</strong><small>判断の根拠を確認</small></li>
-          <li><span>04</span><strong>また解く</strong><small>苦手問題を優先</small></li>
-        </ol>
+        <p className="practice-stats">今日の復習 {stats.due}問&emsp;正答率 {stats.accuracy}%&emsp;連続 {stats.currentStreak}日</p>
       </section>
     </>
   )
 }
 
-interface ProgressPageProps {
-  progress: LearningProgress
-  stats: ReturnType<typeof getDashboardStats>
-  onStart: () => void
-  onReview: (ids: string[]) => void
-}
-
-function ProgressPage({ progress, stats, onStart, onReview }: ProgressPageProps) {
-  const skillStats = getSkillStats(progress, quizQuestions)
+function reviewQueue(progress: LearningProgress) {
   const now = Date.now()
-  const weakQuestions = quizQuestions.flatMap(question => {
+  return quizQuestions.flatMap(question => {
     const record = progress.answers[question.id]
     if (!record?.attempts) return []
     const due = Date.parse(record.dueAt) <= now
@@ -636,14 +566,25 @@ function ProgressPage({ progress, stats, onStart, onReview }: ProgressPageProps)
         ? '根拠を復習' : ''
     return reason ? [{ question, record, reason, due }] : []
   }).sort((a, b) => Number(b.due) - Number(a.due) || b.record.lastAnswered.localeCompare(a.record.lastAnswered))
+}
+
+interface ProgressPageProps {
+  progress: LearningProgress
+  stats: ReturnType<typeof getDashboardStats>
+  onStart: () => void
+  onReview: (ids: string[]) => void
+}
+
+function ProgressPage({ progress, stats, onStart, onReview }: ProgressPageProps) {
+  const skillStats = getSkillStats(progress, quizQuestions)
+  const weakQuestions = reviewQueue(progress)
 
   return (
     <section className="page-section progress-page" aria-labelledby="progress-title">
       <div className="section-heading section-heading--split">
         <div>
-          <p className="eyebrow">PERSONAL LOG</p>
           <h1 id="progress-title">この端末の学習記録</h1>
-          <p className="lead">記録はブラウザ内だけに保存され、外部へ送信しません。</p>
+          <p className="lead">このブラウザに保存した記録です。</p>
         </div>
         <button type="button" className="button button--ink" onClick={onStart}>
           今日の5問を始める
@@ -657,49 +598,50 @@ function ProgressPage({ progress, stats, onStart, onReview }: ProgressPageProps)
         <div><dt>連続学習</dt><dd>{stats.currentStreak}<small>日</small></dd></div>
       </dl>
 
-      <div className="progress-skills">
-        <h2>{skillDefinitions.length}領域の習熟度</h2>
-        <dl>
-          {skillDefinitions.map((skill) => {
-            const skillStat = skillStats.find((item) => item.id === skill.id)
-            const mastery = skillStat?.mastery ?? 0
-            return (
-              <div key={skill.id}>
-                <dt>
-                  <span>{skill.name}</span>
-                  <div aria-hidden="true"><i style={{ width: `${mastery}%` }} /></div>
-                </dt>
-                <dd>{mastery}%</dd>
-              </div>
-            )
-          })}
-        </dl>
-      </div>
-
-      <div className="weak-list">
-        <h2>もう一度見る問題</h2>
-        {weakQuestions.length > 0 && <button type="button" className="button button--ink"
-          onClick={() => onReview(weakQuestions.slice(0, 5).map(({ question }) => question.id))}>
-          上から{Math.min(5, weakQuestions.length)}問を復習
-        </button>}
-        {weakQuestions.length > 0 ? (
-          <ol>
-            {weakQuestions.map(({ question, reason }) => {
+      <div className="record-layout">
+        <div className="weak-list">
+          <h2>間違い直し</h2>
+          {weakQuestions.length > 0 && <button type="button" className="button button--ink"
+            onClick={() => onReview(weakQuestions.slice(0, 5).map(({ question }) => question.id))}>
+            上から{Math.min(5, weakQuestions.length)}問を復習
+          </button>}
+          {weakQuestions.length > 0 ? (
+            <ol>
+              {weakQuestions.map(({ question, reason }) => {
+                return (
+                  <li key={question.id}>
+                    <span>{reason}</span>
+                    <p>{question.reviewTitle ?? question.prompt}</p>
+                    <button type="button" className="cue-button" onClick={() => onReview([question.id])}>解く</button>
+                  </li>
+                )
+              })}
+            </ol>
+          ) : (
+            <div className="empty-log">
+              <p>まだ復習問題はありません。</p>
+              <small>復習期限が来た問題や、根拠を誤った問題、推測で答えた問題がここに並びます。</small>
+            </div>
+          )}
+        </div>
+        <div className="progress-skills">
+          <h2>{skillDefinitions.length}領域の習熟度</h2>
+          <dl>
+            {skillDefinitions.map((skill) => {
+              const skillStat = skillStats.find((item) => item.id === skill.id)
+              const mastery = skillStat?.mastery ?? 0
               return (
-                <li key={question.id}>
-                  <span>{reason}</span>
-                  <p>{question.reviewTitle ?? question.prompt}</p>
-                  <button type="button" className="cue-button" onClick={() => onReview([question.id])}>解く</button>
-                </li>
+                <div key={skill.id}>
+                  <dt>
+                    <span>{skill.name}</span>
+                    <div aria-hidden="true"><i style={{ width: `${mastery}%` }} /></div>
+                  </dt>
+                  <dd>{mastery}%</dd>
+                </div>
               )
             })}
-          </ol>
-        ) : (
-          <div className="empty-log">
-            <p>まだ復習問題はありません。</p>
-            <small>復習期限が来た問題や、根拠を誤った問題、推測で答えた問題がここに並びます。</small>
-          </div>
-        )}
+          </dl>
+        </div>
       </div>
     </section>
   )

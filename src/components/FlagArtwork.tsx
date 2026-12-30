@@ -399,8 +399,9 @@ const courseChangeKinds = new Set<FlagArtworkKind>([
 export function FlagArtwork({ kind, label, numeral, compact = false }: FlagArtworkProps) {
   const clipId = useId().replaceAll(':', '')
 
+  const Wrapper = compact ? 'span' : 'figure'
   return (
-    <figure className={`flag-artwork${compact ? ' flag-artwork--compact' : ''}`}>
+    <Wrapper className={`flag-artwork${compact ? ' flag-artwork--compact' : ''}`}>
       <span className="flag-artwork__halyard" aria-hidden="true" />
       <svg
         role="img"
@@ -423,7 +424,7 @@ export function FlagArtwork({ kind, label, numeral, compact = false }: FlagArtwo
           <AtomicFlag kind={kind as AtomicFlagKind} clipId={clipId} />
         )}
       </svg>
-    </figure>
+    </Wrapper>
   )
 }
 

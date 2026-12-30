@@ -61,7 +61,7 @@ const chooseFirst = (name: string) =>
 it('黒旗の時系列から同じ準備旗の5問へ進む', async () => {
   vi.stubGlobal('scrollTo', vi.fn())
   render(<App />)
-  fireEvent.change(screen.getByLabelText('準備信号'), { target: { value: 'black' } })
+  fireEvent.click(screen.getByRole('button', { name: '黒旗' }))
   fireEvent.click(screen.getByRole('button', { name: /スタート信号を練習/ }))
   await screen.findByLabelText('1問目、全5問')
   chooseFirst('選択肢')
@@ -114,4 +114,36 @@ it('部活の判定を途中で開き直しても問題・順序・得点を守�
   const { answers } = JSON.parse(window.localStorage.getItem('sailing-trainer:progress:v2')!)
   expect(Object.keys(answers)).toHaveLength(6)
   expect(Object.values(answers).every(a => (a as { attempts: number }).attempts === 1)).toBe(true)
+})
+
+it('現在図に切り替えて再読込しても判断時の図が残り、振り返りで同じ図が開く', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  const view = render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: /追い越しと回航を図で比べる/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /② 現在/ }))
+  const image = screen.getByRole('img').getAttribute('aria-label')
+  view.unmount()
+  render(<App />)
+  expect(screen.getByRole('button', { name: /② 現在/ })).toHaveAttribute('aria-pressed', 'true')
+  for (let i = 0; i < 5; i++) {
+    chooseFirst('選択肢')
+    chooseFirst('判断材料の選択肢')
+    expect(document.querySelector('.is-correct,.is-wrong')).toBeNull()
+    fireEvent.click(screen.getByText('推測'))
+  }
+  const first = document.querySelector('.answer-review details')!
+  fireEvent.click(first.querySelector('summary')!)
+  expect(first.querySelector('svg[role=img]')).toHaveAttribute('aria-label', image)
+  expect(first.querySelector('button[aria-pressed=true]')).toHaveTextContent('現在')
+})
+
+it('部活のセット解除後は古いリンクを残さず開き直しても入力できる', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  window.history.replaceState(null, '', '#/team?code=MR-J7GV45')
+  const view = render(<App />)
+  fireEvent.click(screen.getByText('別のセットを作る・入る'))
+  expect(window.location.hash).toBe('#/team')
+  view.unmount()
+  render(<App />)
+  expect(screen.getByRole('textbox')).toHaveValue('')
 })

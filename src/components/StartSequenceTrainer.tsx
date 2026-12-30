@@ -35,15 +35,23 @@ export function StartSequenceTrainer({ onPractice }: { onPractice: (prep: Prepar
     <section className="start-sequence" aria-labelledby="sequence-title">
       <div className="start-sequence__heading">
         <div>
-          <p className="eyebrow">規則26・30 ／ 標準の5分方式</p>
-          <h2 id="sequence-title">5分前から、何を見る？</h2>
+          <p className="eyebrow">スタート信号&emsp;規則26・30</p>
+          <h2 id="sequence-title">準備旗を選んで、合図を追う</h2>
         </div>
-        <label htmlFor="prep-flag">準備信号
-          <select id="prep-flag" aria-label="準備信号" value={prep.id} onChange={event =>
-            setPrep(preparations.find(item => item.id === event.target.value) ?? preparations[0])}>
-            {preparations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
+      </div>
+      <div className="prep-picker" role="group" aria-label="準備信号">
+        {preparations.map(item => (
+          <button key={item.id} type="button" aria-pressed={prep.id === item.id}
+            aria-label={item.name} onClick={() => setPrep(item)}>
+            <span className="prep-symbols" aria-hidden="true">
+              {item.id === 'zi' ? <>
+                <FlagArtwork compact kind="z" label="Z旗" />
+                <FlagArtwork compact kind="i" label="I旗" />
+              </> : <FlagArtwork compact kind={item.id} label={item.name} />}
+            </span>
+            <span>{item.id === 'zi' ? 'Z＋I' : item.name}</span>
+          </button>
+        ))}
       </div>
       <div className="sequence-board">
         <div className="sequence-track" role="tablist" aria-label="スタート信号の時系列">

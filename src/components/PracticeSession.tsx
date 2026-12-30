@@ -1,3 +1,4 @@
+import { TrainingIcon } from './TrainingIcon'
 import { FlagSound } from './SoundExample'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { QuizQuestion, SkillId } from '../data/content'
@@ -103,6 +104,7 @@ function Round({
   const review = !onReview
   const [saved] = useState(() => remember ? loadCheckpoint(questions, review) : undefined)
   const [questionIndex, setQuestionIndex] = useState(saved?.index ?? 0)
+  const [currentFrame, setCurrentFrame] = useState<boolean | undefined>(saved?.currentFrame)
   const [selectedIndex, setSelectedIndex] = useState<number | null>(saved?.selected ?? null)
   const [confidence, setConfidence] = useState<Confidence | null>(saved?.answers[questionIndex]?.certainty ?? null)
   const [observationIndex, setObservationIndex] = useState<number | null>(saved?.observed ?? null)
@@ -116,11 +118,11 @@ function Round({
   useLayoutEffect(() => {
     if (!remember) return
     const snapshot = {
-      answers: answers.map(({ choice, observed, certainty }) => ({ choice, observed, certainty })),
-      index: questionIndex, selected: selectedIndex, observed: observationIndex, finished,
+      answers: answers.map(({ choice, observed, certainty, currentFrame }) => ({ choice, observed, certainty, currentFrame })),
+      currentFrame, index: questionIndex, selected: selectedIndex, observed: observationIndex, finished,
     }
     updateEntry(review ? { review: snapshot } : { round: snapshot })
-  }, [remember, review, answers, finished, questionIndex, selectedIndex, observationIndex])
+  }, [remember, review, answers, finished, questionIndex, selectedIndex, observationIndex, currentFrame])
   const [shareStatus, setShareStatus] = useState('')
   const [manualResult, setManualResult] = useState('')
 
@@ -130,7 +132,9 @@ function Round({
   useEffect(() => {
     const target = confidence && !finished ? feedback.current : heading.current
     target?.focus({ preventScroll: true })
-    target?.scrollIntoView?.({ block: 'start' })
+    const showFeedback = confidence && !finished && window.matchMedia?.('(max-width: 810px)').matches
+    const start = showFeedback ? heading.current : document.querySelector('.site-header')
+    start?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
   }, [questionIndex, confidence, finished])
 
   const question = questions[questionIndex]
@@ -210,24 +214,26 @@ function Round({
                 ? '中級ケースの結果'
                 : retryLabel ? sessionLabel + 'の結果' : '今日の練習、おつかれさま'}
         </h1>
-        <div className="result-score">
-          <strong>{correctCount}</strong>
-          <span>/ {questions.length} 問正解</span>
-        </div>
-        <div className="result-bar" aria-label={`正答率${percentage}%`}>
-          <span style={{ width: `${percentage}%` }} />
-        </div>
-        {observationTotal > 0 ? (
-          <div className="result-observation" aria-label={`判断材料の正答${observationCorrectCount}/${observationTotal}`}>
-            <span>{independentMode ? '根拠' : '見る力'}</span>
-            <strong>{observationCorrectCount} / {observationTotal}</strong>
-            <p>
-              {independentMode
-                ? '先に結論を決めた後、その判断を支える材料を選べた数'
-                : 'タック・重なり・動作の変化を、答える前に見抜けた数'}
-            </p>
+        <div className="scoreline">
+          <div className="result-score">
+            <strong>{correctCount}</strong>
+            <span>/ {questions.length} 問正解</span>
           </div>
-        ) : null}
+          <div className="result-bar" aria-label={`正答率${percentage}%`}>
+            <span style={{ width: `${percentage}%` }} />
+          </div>
+          {observationTotal > 0 ? (
+            <div className="result-observation" aria-label={`判断材料の正答${observationCorrectCount}/${observationTotal}`}>
+              <span>{independentMode ? '根拠' : '見る力'}</span>
+              <strong>{observationCorrectCount} / {observationTotal}</strong>
+              <p>
+                {independentMode
+                  ? '先に結論を決めた後、その判断を支える材料を選べた数'
+                  : 'タック・重なり・動作の変化を、答える前に見抜けた数'}
+              </p>
+            </div>
+          ) : null}
+        </div>
         <p>
           {shared
             ? '点数を比べる前に、答えが分かれた問題を1つ選んでください。'
@@ -266,9 +272,9 @@ function Round({
           {compareHistories && <p>今はどの図も、風上のA艇が避けます。風下のB艇にかかる制限は、重なる前の位置で判断します。</p>}
           {onReview && revisit.length > 0 && <button type="button" className="button button--ink"
             onClick={() => onReview(revisit, '誤答・推測の復習')}>
-            誤答・根拠の誤り・推測を解き直す（{revisit.length}問）
+            間違い・推測を解き直す（{revisit.length}問）
           </button>}
-          {answers.map(({ item, choice, observed, certainty }, index) => {
+          {answers.map(({ item, choice, observed, certainty, currentFrame }, index) => {
             const evidence = item.observation
             const related = onReview ? compareWith(item) : []
             const label = confidenceOptions.find(option => option.id === certainty)?.label
@@ -285,24 +291,32 @@ function Round({
                     {evidence.choices[evidence.correctIndex]} → {item.choices[item.correctIndex]}
                   </span>}
                 </summary>
-                <strong>{item.prompt}</strong>
-                <QuestionFlag question={item} />
-                {item.flagId && <FlagSound id={item.flagId} />}
-                {item.diagram && <ScenarioBoard boatClass={boatClass} diagram={item.diagram} earlier={item.earlier} />}
-                {item.context && <p>{item.context}</p>}
-                <p>あなたの答え {item.choices[choice]}（{label}）</p>
-                {choice !== item.correctIndex && <p>正解 {item.choices[item.correctIndex]}</p>}
-                {evidence && observed !== null && (
-                  <>
-                    <p>選んだ判断材料 {evidence.choices[observed]}</p>
-                    {observed !== evidence.correctIndex && <p>正しい判断材料 {evidence.choices[evidence.correctIndex]}</p>}
-                    <p>{evidence.feedback[observed]}</p>
-                  </>
-                )}
-                {item.choiceFeedback && <p>{item.choiceFeedback[choice]}</p>}
-                <p><strong>{item.conclusion}</strong></p>
-                <ul>{item.points.map(point => <li key={point}>{point}</li>)}</ul>
-                <p>{item.formal}</p>
+                <div className="review-scene">
+                  <strong>{item.prompt}</strong>
+                  {(item.diagram || item.flagId || item.events) && <div className="review-scene__picture">
+                    <QuestionFlag question={item} />
+                    {item.flagId && <FlagSound id={item.flagId} />}
+                    {item.diagram && <ScenarioBoard boatClass={boatClass} diagram={item.diagram} earlier={item.earlier}
+                      initialCurrent={currentFrame} crossing={item.id === 'q-r10-port-starboard'} />}
+                    {item.earlier && <p className="answered-frame">回答時の表示&emsp;{(currentFrame ?? item.earlier.startAtCurrent) ? '現在' : item.earlier.title}</p>}
+                  </div>}
+                  <div className="review-scene__explanation">
+                    {item.context && <p>{item.context}</p>}
+                    <p>あなたの答え {item.choices[choice]}（{label}）</p>
+                    {choice !== item.correctIndex && <p>正解 {item.choices[item.correctIndex]}</p>}
+                    {evidence && observed !== null && (
+                      <>
+                        <p>選んだ判断材料 {evidence.choices[observed]}</p>
+                        {observed !== evidence.correctIndex && <p>正しい判断材料 {evidence.choices[evidence.correctIndex]}</p>}
+                        <p>{evidence.feedback[observed]}</p>
+                      </>
+                    )}
+                    {item.choiceFeedback && <p>{item.choiceFeedback[choice]}</p>}
+                    <p><strong>{item.conclusion}</strong></p>
+                    <ul>{item.points.map(point => <li key={point}>{point}</li>)}</ul>
+                    <p className="reference-line">{item.formal}</p>
+                  </div>
+                </div>
                 {onReview && <div className="review-actions">
                   <button type="button" className="button button--line" onClick={() => onReview([item], '第' + (index + 1) + '問の復習')}>
                     この1問を解き直す
@@ -349,7 +363,7 @@ function Round({
 
   const submitConfidence = (value: Confidence) => {
     if (selectedIndex === null || answered) return
-    const current = { item: question, choice: selectedIndex, observed: observationIndex, certainty: value }
+    const current = { item: question, choice: selectedIndex, observed: observationIndex, certainty: value, currentFrame }
     const next = [...answers, current]
     setAnswers(next)
     // While blind, even an update to the weak-question list could give away a ruling.
@@ -366,7 +380,7 @@ function Round({
   }
 
   const selectObservation = (choiceIndex: number) => {
-    if (!observation || observationIndex !== null) return
+    if (!observation || answered) return
     setObservationIndex(choiceIndex)
   }
 
@@ -379,6 +393,7 @@ function Round({
       return
     }
     setQuestionIndex((index) => index + 1)
+    setCurrentFrame(undefined)
     setSelectedIndex(null)
     setConfidence(null)
     setObservationIndex(null)
@@ -386,9 +401,8 @@ function Round({
 
   const selectedFeedback =
     selectedIndex === null ? undefined : question.choiceFeedback?.[selectedIndex]
-  const revealEvidence = observationIndex !== null && (!decideFirst || answered)
   const observationStep = observation ? (
-    <section className={`observation-check${observationIndex !== null ? ' is-resolved' : ''}`} aria-labelledby="observation-title">
+    <section className="observation-check" aria-labelledby="observation-title">
       <header>
         <span>{decideFirst ? 'STEP 2' : 'STEP 1'}</span>
         <strong id="observation-title">{decideFirst ? '根拠' : '見る'}</strong>
@@ -398,29 +412,19 @@ function Round({
       <div role="group" aria-label="判断材料の選択肢">
         {observation.choices.map((choice, choiceIndex) => {
           const selected = observationIndex === choiceIndex
-          const correct = revealEvidence && choiceIndex === observation.correctIndex
-          const wrong = revealEvidence && selected && choiceIndex !== observation.correctIndex
           return (
             <button
               type="button"
               key={choice}
-              className={`${selected ? 'is-selected' : ''}${correct ? ' is-correct' : ''}${wrong ? ' is-wrong' : ''}`}
+              className={selected ? 'is-selected' : ''}
               onClick={() => selectObservation(choiceIndex)}
-              disabled={observationIndex !== null}
               aria-pressed={selected}
             >
-              <span>{String(choiceIndex + 1).padStart(2, '0')}</span>
               {choice}
             </button>
           )
         })}
       </div>
-      {revealEvidence ? (
-        <div className={`observation-check__feedback${observationIndex === observation.correctIndex ? ' is-correct' : ' is-wrong'}`} aria-live="polite">
-          <strong>{observationIndex === observation.correctIndex ? '判断材料を見抜けた' : '見る場所を修正'}</strong>
-          <p>{observation.feedback[observationIndex]}</p>
-        </div>
-      ) : null}
     </section>
   ) : null
 
@@ -428,7 +432,7 @@ function Round({
     <section className="practice-session" aria-labelledby="question-title">
       <header className="session-header">
         <button type="button" className="text-button" onClick={onFinish}>
-          {onReview ? '練習を閉じる' : '元の結果に戻る'}
+          <TrainingIcon name="close" />{onReview ? '練習を閉じる' : '元の結果に戻る'}
         </button>
         <div>
           <p className="session-label">{compareHistories ? '同じ現在図で判断' : sessionLabel}</p>
@@ -450,113 +454,122 @@ function Round({
         </div>
       </header>
 
-      <div className="question-sheet">
+      <div className={'question-sheet' + (question.diagram || question.flagId || question.events ? ' with-scene' : '')}>
         <div className="question-meta">
-          <p className="eyebrow">{question.category === 'signal' ? 'SIGNAL' : 'SITUATION'}</p>
+          <p className="eyebrow">{question.category === 'signal' ? '信号の読み取り' : '状況判断'}</p>
           <span>難度 {question.difficulty}</span>
         </div>
-        <h1 ref={heading} tabIndex={-1} id="question-title" className={question.context ? 'has-context' : undefined}>
-          {question.prompt}
+        <h1 ref={heading} tabIndex={-1} id="question-title">
+          {question.prompt.split(/(?<=。)/u).map((sentence, index) => <span key={index}>{sentence}</span>)}
         </h1>
         {question.context ? (
-          <aside className={question.comparison || question.earlier || question.id === 'zone-unknown' ? 'question-context history-context' : 'question-context'} role="note" aria-labelledby="context-title">
+          <aside className="question-context" role="note" aria-labelledby="context-title">
             <span id="context-title">{question.earlier || question.comparison || question.id === 'zone-unknown' ? 'この場面の条件' : 'ことばの補足'}</span>
             <p>{question.context}</p>
           </aside>
         ) : null}
-        <QuestionFlag question={question} />
-        {question.diagram ? <ScenarioBoard boatClass={boatClass} key={question.id} diagram={question.diagram} earlier={question.earlier} /> : null}
+        {(question.diagram || question.flagId || question.events) && <div className="question-picture">
+          <QuestionFlag question={question} />
+          {question.diagram && <ScenarioBoard boatClass={boatClass} key={question.id} diagram={question.diagram}
+            earlier={question.earlier} initialCurrent={currentFrame} crossing={question.id === 'q-r10-port-starboard'}
+            onFrameChange={setCurrentFrame} />}
+        </div>}
 
-        {observation && !decideFirst ? observationStep : null}
+        <div className="question-work">
+          {!answered && <>
+            {observation && !decideFirst ? observationStep : null}
 
-        {!observation || decideFirst || observationIndex !== null ? (
-          <section className={`decision-step${observation ? ' decision-step--second' : ''}`} aria-labelledby={observation ? 'decision-step-title' : undefined}>
-            {observation ? (
-              <header>
-                <span>{decideFirst ? 'STEP 1' : 'STEP 2'}</span>
-                <strong id="decision-step-title">決める</strong>
-                <small>{decideFirst ? 'ヒントを見る前に、自分の結論を固定' : '確認した材料から、結論を選ぶ'}</small>
-              </header>
+            {!observation || decideFirst || observationIndex !== null ? (
+              <section className="decision-step" aria-labelledby={observation ? 'decision-step-title' : undefined}>
+                {observation ? (
+                  <header>
+                    <span>{decideFirst ? 'STEP 1' : 'STEP 2'}</span>
+                    <strong id="decision-step-title">決める</strong>
+                    <small>{decideFirst ? 'ヒントを見る前に、自分の結論を固定' : '確認した材料から、結論を選ぶ'}</small>
+                  </header>
+                ) : null}
+                <div className={question.choices.every(choice => choice.length <= 11) ? 'answer-list brief' : 'answer-list'} role="group" aria-label="選択肢">
+                  {question.choices.map((choice, choiceIndex) => {
+                    const selectedChoice = choiceIndex === selectedIndex
+                    return (
+                      <button
+                        type="button"
+                        key={choice}
+                        className={selectedChoice ? 'answer-choice is-selected' : 'answer-choice'}
+                        onClick={() => setSelectedIndex(choiceIndex)}
+                        disabled={decideFirst && selectedIndex !== null}
+                        aria-pressed={selectedChoice}
+                      >
+                        {choice}
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
             ) : null}
-            <div className="answer-list" role="group" aria-label="選択肢">
-              {question.choices.map((choice, choiceIndex) => {
-                const correctChoice = answered && choiceIndex === question.correctIndex
-                const wrongChoice = answered && choiceIndex === selectedIndex && !correctChoice
-                const selectedChoice = !answered && choiceIndex === selectedIndex
-                return (
-                  <button
-                    type="button"
-                    key={choice}
-                    className={`answer-choice${selectedChoice ? ' is-selected' : ''}${correctChoice ? ' is-correct' : ''}${wrongChoice ? ' is-wrong' : ''}`}
-                    onClick={() => setSelectedIndex(choiceIndex)}
-                    disabled={answered || (decideFirst && selectedIndex !== null)}
-                    aria-pressed={selectedChoice}
-                  >
-                    <span>{String.fromCharCode(65 + choiceIndex)}</span>
-                    {choice}
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-        ) : (
-          <p className="decision-step__waiting">まずSTEP 1で、図から判断材料を選びます。</p>
-        )}
 
-        {observation && decideFirst && selectedIndex !== null ? observationStep : null}
+            {observation && decideFirst && selectedIndex !== null ? observationStep : null}
 
-        {selectedIndex !== null && (!observation || observationIndex !== null) && !answered ? (
-          <fieldset className="confidence-check">
-            <legend>この判断に、どのくらい自信がありますか？</legend>
-            <div>
-              {confidenceOptions.map((option) => (
-                <button
-                  type="button"
-                  key={option.id}
-                  onClick={() => submitConfidence(option.id)}
-                >
-                  <strong>{option.label}</strong>
-                  <small>{option.note}</small>
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        ) : null}
+            {selectedIndex !== null && (!observation || observationIndex !== null) ? (
+              <fieldset className="confidence-check">
+                <legend>この判断に、どのくらい自信がありますか？</legend>
+                <div>
+                  {confidenceOptions.map((option) => (
+                    <button
+                      type="button"
+                      key={option.id}
+                      onClick={() => submitConfidence(option.id)}
+                    >
+                      <strong>{option.label}</strong>
+                      <small>{option.note}</small>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
 
-        {answered ? (
-          <div ref={feedback} tabIndex={-1} className={`feedback-sheet${isCorrect ? ' is-correct' : ' is-wrong'}`} aria-live="polite">
-            <p className="feedback-sheet__status">{!isCorrect ? '判断を修正' : observation && observationIndex !== observation.correctIndex ? '結論は正解・根拠を見直そう' : '正解'}</p>
-            {observation && observationIndex !== observation.correctIndex && <div className="feedback-row">
-              <span>判断材料</span><p>{observation.choices[observation.correctIndex]}</p>
-            </div>}
-            {question.flagId && <FlagSound id={question.flagId} />}
-            {selectedFeedback ? (
-              <div className="feedback-row feedback-row--diagnosis">
-                <span>選び方</span>
-                <p>{selectedFeedback}</p>
+          </>}
+          {answered && selectedIndex !== null ? (
+            <div ref={feedback} tabIndex={-1} className={`feedback-sheet${isCorrect ? ' is-correct' : ' is-wrong'}`} aria-live="polite">
+              <p className="feedback-sheet__status">{!isCorrect ? '判断を修正' : observation && observationIndex !== observation.correctIndex ? '結論は正解・根拠を見直そう' : '正解'}</p>
+              <div className="feedback-row"><span>あなたの答え</span><p>{question.choices[selectedIndex]}</p></div>
+              {!isCorrect && <div className="feedback-row"><span>正解</span><p>{question.choices[question.correctIndex]}</p></div>}
+              <div className="feedback-row">
+                <span>結論</span>
+                <p><strong>{question.conclusion}</strong></p>
               </div>
-            ) : null}
-            <div className="feedback-row">
-              <span>結論</span>
-              <p>{question.conclusion}</p>
+              {observation && observationIndex !== null && <div className="feedback-row">
+                <span>判断材料</span>
+                <p>{observation.choices[observationIndex]}
+                  {observationIndex !== observation.correctIndex && <> → <strong>{observation.choices[observation.correctIndex]}</strong></>}
+                  <small>{observation.feedback[observationIndex]}</small>
+                </p>
+              </div>}
+              {question.flagId && <FlagSound id={question.flagId} />}
+              {selectedFeedback ? (
+                <div className="feedback-row feedback-row--diagnosis">
+                  <span>選び方</span>
+                  <p>{selectedFeedback}</p>
+                </div>
+              ) : null}
+              <div className="feedback-row">
+                <span>見るポイント</span>
+                <ul>
+                  {question.points.map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="feedback-row">
+                <span>正式な用語</span>
+                <p>{question.formal}</p>
+              </div>
+              <button type="button" className="button button--ink" onClick={() => moveNext()}>
+                {questionIndex === questions.length - 1 ? '結果を見る' : '次の問題へ'}
+              </button>
             </div>
-            <div className="feedback-row">
-              <span>見るポイント</span>
-              <ul>
-                {question.points.map((point) => (
-                  <li key={point}>{point}</li>
-                ))}
-              </ul>
-            </div>
-            <div className="feedback-row">
-              <span>正式な用語</span>
-              <p>{question.formal}</p>
-            </div>
-            <button type="button" className="button button--ink" onClick={() => moveNext()}>
-              {questionIndex === questions.length - 1 ? '結果を見る' : '次の問題へ'}
-            </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
       <div className="practice-credit">Created by Dit-Lab,(Daiki ITO)</div>
     </section>

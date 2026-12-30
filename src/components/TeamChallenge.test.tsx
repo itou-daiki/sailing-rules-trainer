@@ -39,7 +39,7 @@ describe('TeamChallenge', () => {
       />,
     )
 
-    fireEvent.change(screen.getByLabelText('6文字のセット番号'), {
+    fireEvent.change(screen.getByLabelText(/共通コード/), {
       target: { value: 'mr-abc234' },
     })
     fireEvent.click(screen.getByRole('button', { name: '同じ問題へ入る' }))
@@ -62,7 +62,7 @@ describe('TeamChallenge', () => {
       />,
     )
 
-    fireEvent.change(screen.getByLabelText('6文字のセット番号'), {
+    fireEvent.change(screen.getByLabelText(/共通コード/), {
       target: { value: 'wrong' },
     })
     fireEvent.click(screen.getByRole('button', { name: '同じ問題へ入る' }))

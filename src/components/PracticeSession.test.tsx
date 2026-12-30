@@ -107,10 +107,16 @@ describe('PracticeSession', () => {
     expect(screen.queryByRole('button', { name: /A艇/ })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /同一タック/ }))
-    expect(screen.getByText('見る場所を修正')).toBeInTheDocument()
+    expect(screen.queryByText('見る場所を修正')).toBeNull()
+    expect(document.querySelector('.is-correct,.is-wrong')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: /A艇/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'A艇' }))
     fireEvent.click(screen.getByRole('button', { name: /自信あり/ }))
+
+    expect(screen.queryByRole('group', { name: '選択肢' })).toBeNull()
+    expect(screen.getByText('あなたの答え').parentElement).toHaveTextContent('A艇')
+    expect(screen.getByText('判断材料').parentElement).toHaveTextContent('同一タック → 反対タック')
+    expect(screen.getByText('先にタックを見直します。')).toBeVisible()
 
     expect(onAnswer).toHaveBeenCalledWith('test-observation', {
       isCorrect: true,

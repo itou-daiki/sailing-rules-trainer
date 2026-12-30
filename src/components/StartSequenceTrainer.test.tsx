@@ -8,7 +8,7 @@ it('ZとIを同時に使う例で、掲揚中の旗と降下時の音を区別�
   render(<StartSequenceTrainer onPractice={vi.fn()} />)
   const track = screen.getByRole('tab', { name: /5:00/ })
   expect(screen.getByRole('tabpanel')).toHaveTextContent('クラス旗を揚げる')
-  fireEvent.change(screen.getByLabelText('準備信号'), { target: { value: 'zi' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Z旗とI旗' }))
   fireEvent.keyDown(track, { key: 'ArrowRight' })
   expect(screen.getByRole('tabpanel')).toHaveTextContent('Z旗とI旗を揚げる')
   expect(screen.getByRole('img', { name: 'Z旗の図' })).toBeVisible()

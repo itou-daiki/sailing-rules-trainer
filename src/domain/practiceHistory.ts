@@ -6,11 +6,13 @@ export interface Selection {
   choice: number
   observed: number | null
   certainty: Confidence
+  currentFrame?: boolean
 }
 
 interface Checkpoint {
   answers: Selection[]
   index: number
+  currentFrame?: boolean
   finished: boolean
   selected: number | null
   observed: number | null
@@ -51,6 +53,7 @@ export function loadCheckpoint(questions: QuizQuestion[], review: boolean) {
   if (!state || !Number.isInteger(state.index) || !Array.isArray(state.answers)) return
   const { index, answers, selected, observed, finished } = state
   const current = questions[index]
+  if (state.currentFrame !== undefined && typeof state.currentFrame !== 'boolean') return
   if (!current || (finished && answers.length !== questions.length) ||
       (answers.length !== index && answers.length !== index + 1)) return
   const valid = (i: number, choices?: string[]) => Number.isInteger(i) && choices?.[i] !== undefined
@@ -58,7 +61,8 @@ export function loadCheckpoint(questions: QuizQuestion[], review: boolean) {
   if (observed !== null && !valid(observed, current.observation?.choices)) return
   if (!answers.every((answer, i) => {
     const q = questions[i]!
-    return answer && valid(answer.choice, q.choices) && ['sure', 'unsure', 'guess'].includes(answer.certainty)
+    return answer && (answer.currentFrame === undefined || typeof answer.currentFrame === 'boolean')
+      && valid(answer.choice, q.choices) && ['sure', 'unsure', 'guess'].includes(answer.certainty)
       && (q.observation ? answer.observed !== null && valid(answer.observed, q.observation.choices) : answer.observed === null)
   })) return
   return state

@@ -18,11 +18,12 @@ interface Checkpoint {
   observed: number | null
 }
 
-interface Repeat {
+export interface Repeat {
   ids: string[]
   seed: string
   title: string
   key: number
+  source?: { id: string; open: boolean }
 }
 
 // Keep only the order seed, question identifiers and the user's own selections.
@@ -42,6 +43,7 @@ export function loadRepeat() {
   try {
     const repeat: Repeat | null = window.history.state?.repeat
     if (!repeat || !repeat.ids.length || typeof repeat.title !== 'string') return null
+    if (repeat.source && (typeof repeat.source.id !== 'string' || typeof repeat.source.open !== 'boolean')) return null
     return { ...repeat, items: arrangeChoices(questionsById(repeat.ids), repeat.seed) }
   } catch {
     return null

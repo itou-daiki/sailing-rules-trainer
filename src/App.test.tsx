@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -47,8 +47,8 @@ it('時系列で5問を解き、推測した1問を同じ場面からやり直�
     fireEvent.click(screen.getByText('推測'))
     fireEvent.click(screen.getByText(index === 4 ? '結果を見る' : '次の問題へ'))
   }
-  fireEvent.click(screen.getByText(/第4問/))
-  fireEvent.click(within(screen.getByText(/第4問/).parentElement!).getByText('この1問を解き直す'))
+  expect(document.querySelector('.answer-review details[open]')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '第4問を解き直す' }))
   expect(screen.getByLabelText('1問目、全1問')).toBeVisible()
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/音がありません/)
   expect(screen.queryByText('結果を見る')).toBeNull()
@@ -146,4 +146,36 @@ it('部活のセット解除後は古いリンクを残さず開き直しても�
   view.unmount()
   render(<App />)
   expect(screen.getByRole('textbox')).toHaveValue('')
+})
+
+
+it('結果の比較は明示的に開き、応用の再読込後も開いていた問題に戻る', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  const view = render(<App />)
+  fireEvent.click(screen.getByText(/追い越しと回航を図で比べる/))
+  await screen.findByLabelText('1問目、全5問')
+  for (let n = 0; n < 5; n++) {
+    if (n === 1) fireEvent.click(screen.getByRole('button', { name: /② 現在/ }))
+    chooseFirst('選択肢')
+    chooseFirst('判断材料の選択肢')
+    fireEvent.click(screen.getByText('自信あり'))
+  }
+  const source = () => document.querySelectorAll<HTMLDetailsElement>('.answer-review details')[1]!
+  const compare = screen.getByRole('button', { name: '根拠と結論を比べる' })
+  expect(document.querySelectorAll('.history-answer')).toHaveLength(0)
+  fireEvent.click(compare)
+  expect(document.querySelectorAll('.history-answer')).toHaveLength(5)
+  fireEvent.click(compare)
+  expect(document.querySelectorAll('.history-answer')).toHaveLength(0)
+  fireEvent.click(source().querySelector('summary')!)
+  fireEvent.click(within(source()).getByRole('button', { name: /同じ現在図で比べる/ }))
+  chooseFirst('選択肢')
+  view.unmount()
+  render(<App />)
+  expect(screen.queryByRole('button', { name: '根拠と結論を比べる' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '元の結果に戻る' }))
+  await waitFor(() => expect(source().querySelector('summary')).toHaveFocus())
+  expect(source().open).toBe(true)
+  expect(within(source()).getByRole('button', { name: /現在/, pressed: true })).toBeVisible()
+  expect(document.querySelectorAll('.answer-review details[open]')).toHaveLength(1)
 })

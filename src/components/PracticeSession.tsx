@@ -3,7 +3,7 @@ import { FlagSound } from './SoundExample'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { QuizQuestion, SkillId } from '../data/content'
 import { getSignal, RULESET } from '../data/content'
-import { loadCheckpoint, loadRepeat, updateEntry, type Selection } from '../domain/practiceHistory'
+import { loadCheckpoint, loadRepeat, updateEntry, type Repeat, type Selection } from '../domain/practiceHistory'
 import { compareWith, questionsById } from '../domain/practicePairs'
 import { arrangeChoices, type Confidence } from '../domain/learningEngine'
 import type { BoatClass } from '../domain/boatClass'
@@ -54,26 +54,39 @@ const confidenceOptions: Array<{ id: Confidence; label: string; note: string }> 
   { id: 'guess', label: '推測', note: '根拠はまだない' },
 ]
 
-type Review = (items: QuizQuestion[], title: string) => void
+type Review = (items: QuizQuestion[], title: string, sourceId?: string) => void
+type Retry = Pick<Repeat, 'key' | 'title' | 'source'> & { items: QuizQuestion[] }
 
-// Keep the original score, team code and open discussion in place during a short retry.
+function resultRow(id: string) {
+  return document.getElementById('review-' + id) as HTMLDetailsElement | null
+}
+
+// Save the starting row, including whether its explanation was intentionally opened.
 export function PracticeSession(props: PracticeSessionProps) {
-  const [retry, setRetry] = useState<{ items: QuizQuestion[]; title: string; key: number } | null>(() => props.remember ? loadRepeat() : null)
-  const origin = useRef<HTMLElement | null>(null)
-  const review: Review = (items, title) => {
-    if (!retry) origin.current = document.activeElement?.closest('details')?.querySelector('summary')
-      ?? document.querySelector('.answer-review details[open] summary') ?? document.querySelector('.answer-review > button')
+  const [retry, setRetry] = useState<Retry | null>(() => props.remember ? loadRepeat() : null)
+  const review: Review = (items, title, sourceId) => {
+    const source = sourceId
+      ? { id: sourceId, open: resultRow(sourceId)?.open ?? false }
+      : retry?.source
     const key = (retry?.key ?? 0) + 1
     const seed = props.shareUrl && items.every(q => q.comparison)
       ? props.shareUrl + ':' + key : String(Date.now())
     const ids = items.map(item => item.id)
-    if (props.remember) updateEntry({ repeat: { ids, seed, title, key }, review: null })
-    setRetry({ items: arrangeChoices(props.remember ? questionsById(ids) : items, seed), title, key })
+    if (props.remember) updateEntry({ repeat: { ids, seed, title, key, source }, review: null })
+    setRetry({ items: arrangeChoices(props.remember ? questionsById(ids) : items, seed), title, key, source })
   }
   const back = () => {
     if (props.remember) updateEntry({ repeat: null, review: null })
     setRetry(null)
-    requestAnimationFrame(() => (origin.current ?? document.getElementById('result-title'))?.focus())
+    requestAnimationFrame(() => {
+      const source = retry?.source
+      const row = source && resultRow(source.id)
+      if (row && source) row.open = source.open
+      const target = row?.querySelector('summary') ?? document.querySelector<HTMLElement>('.retry-missed')
+        ?? document.getElementById('result-title')
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView?.({ block: row?.open ? 'start' : 'center', behavior: 'instant' })
+    })
   }
   return <>
     <div hidden={!!retry}><Round {...props} onReview={review} /></div>
@@ -123,6 +136,7 @@ function Round({
     }
     updateEntry(review ? { review: snapshot } : { round: snapshot })
   }, [remember, review, answers, finished, questionIndex, selectedIndex, observationIndex, currentFrame])
+  const [showSolutions, setShowSolutions] = useState(false)
   const [shareStatus, setShareStatus] = useState('')
   const [manualResult, setManualResult] = useState('')
 
@@ -187,6 +201,7 @@ function Round({
     choice !== item.correctIndex || (item.observation && observed !== item.observation.correctIndex) || certainty === 'guess'
 
   if (finished) {
+    const canCompare = compareHistories || compareSignals || compareBoats
     const revisit = answers.filter(needsReview).map(answer => answer.item)
     const percentage = Math.round((correctCount / questions.length) * 100)
     const independentTarget = Math.ceil(questions.length * 0.8)
@@ -269,65 +284,82 @@ function Round({
         ) : null}
         <section className="answer-review" aria-label="問題ごとの振り返り">
           <h2>{compareHistories ? '答え合わせ｜重なる前と今' : compareSignals ? '答え合わせ｜降下から1分後' : '答えと理由を見直す'}</h2>
-          {compareHistories && <p>今はどの図も、風上のA艇が避けます。風下のB艇にかかる制限は、重なる前の位置で判断します。</p>}
-          {onReview && revisit.length > 0 && <button type="button" className="button button--ink"
-            onClick={() => onReview(revisit, '誤答・推測の復習')}>
-            間違い・推測を解き直す（{revisit.length}問）
-          </button>}
+          <div className="review-tools">
+            {onReview && revisit.length > 0 && <button type="button" className="button button--ink retry-missed"
+              onClick={() => onReview(revisit, '誤答・推測の復習')}>
+              間違い・推測を解き直す（{revisit.length}問）
+            </button>}
+            {canCompare && <button type="button" className="button button--line compare-solutions"
+              aria-expanded={showSolutions} onClick={() => setShowSolutions(visible => !visible)}>
+              {showSolutions ? '根拠と結論を隠す' : '根拠と結論を比べる'}
+            </button>}
+          </div>
+          {showSolutions && compareHistories && <p>今はどの図も、風上のA艇が避けます。風下のB艇にかかる制限は、重なる前の位置で判断します。</p>}
           {answers.map(({ item, choice, observed, certainty, currentFrame }, index) => {
             const evidence = item.observation
             const related = onReview ? compareWith(item) : []
             const label = confidenceOptions.find(option => option.id === certainty)?.label
             return (
-              <details key={item.id}>
-                <summary>
-                  第{index + 1}問 {choice === item.correctIndex ? '結論は正解' : '結論を復習'}
-                  {evidence && (observed === evidence.correctIndex ? '・判断材料は正解' : '・判断材料を復習')}
-                  {certainty === 'guess' && '（推測）'}
-                  {related[0]?.comparison === 'restart' && <span className="history-answer">
-                    {related[0].events?.[0]?.flag === 'ap' ? '延期後' : '中止後'}の1分を比べる
-                  </span>}
-                  {(compareHistories || compareSignals || compareBoats) && evidence && <span className="history-answer">
-                    {evidence.choices[evidence.correctIndex]} → {item.choices[item.correctIndex]}
-                  </span>}
-                </summary>
-                <div className="review-scene">
-                  <strong>{item.prompt}</strong>
-                  {(item.diagram || item.flagId || item.events) && <div className="review-scene__picture">
-                    <QuestionFlag question={item} />
-                    {item.flagId && <FlagSound id={item.flagId} />}
-                    {item.diagram && <ScenarioBoard boatClass={boatClass} diagram={item.diagram} earlier={item.earlier}
-                      initialCurrent={currentFrame} crossing={item.id === 'q-r10-port-starboard'} />}
-                    {item.earlier && <p className="answered-frame">回答時の表示&emsp;{(currentFrame ?? item.earlier.startAtCurrent) ? '現在' : item.earlier.title}</p>}
-                  </div>}
-                  <div className="review-scene__explanation">
-                    {item.context && <p>{item.context}</p>}
-                    <p>あなたの答え {item.choices[choice]}（{label}）</p>
-                    {choice !== item.correctIndex && <p>正解 {item.choices[item.correctIndex]}</p>}
-                    {evidence && observed !== null && (
-                      <>
-                        <p>選んだ判断材料 {evidence.choices[observed]}</p>
-                        {observed !== evidence.correctIndex && <p>正しい判断材料 {evidence.choices[evidence.correctIndex]}</p>}
-                        <p>{evidence.feedback[observed]}</p>
-                      </>
-                    )}
-                    {item.choiceFeedback && <p>{item.choiceFeedback[choice]}</p>}
-                    <p><strong>{item.conclusion}</strong></p>
-                    <ul>{item.points.map(point => <li key={point}>{point}</li>)}</ul>
-                    <p className="reference-line">{item.formal}</p>
+              <div className="review-row" key={item.id}>
+                <details id={onReview ? 'review-' + item.id : undefined}>
+                  <summary>
+                    第{index + 1}問
+                    <span className="review-status">
+                      <span className={choice === item.correctIndex ? '' : 'needs-review'}>
+                        {choice === item.correctIndex ? '結論は正解' : '結論を復習'}
+                      </span>
+                      {evidence && <span className={observed === evidence.correctIndex ? '' : 'needs-review'}>
+                        {observed === evidence.correctIndex ? '判断材料は正解' : '判断材料を復習'}
+                      </span>}
+                      {certainty === 'guess' && <span>（推測）</span>}
+                    </span>
+                    {related[0]?.comparison === 'restart' && <span className="related-label">
+                      {related[0].events?.[0]?.flag === 'ap' ? '延期後' : '中止後'}の1分を比べる
+                    </span>}
+                    {showSolutions && evidence && <span className="history-answer">
+                      {evidence.choices[evidence.correctIndex]} → {item.choices[item.correctIndex]}
+                    </span>}
+                  </summary>
+                  <div className="review-scene">
+                    <strong>{item.prompt}</strong>
+                    {(item.diagram || item.flagId || item.events) && <div className="review-scene__picture">
+                      <QuestionFlag question={item} />
+                      {item.flagId && <FlagSound id={item.flagId} />}
+                      {item.diagram && <ScenarioBoard boatClass={boatClass} diagram={item.diagram} earlier={item.earlier}
+                        initialCurrent={currentFrame} crossing={item.id === 'q-r10-port-starboard'} />}
+                      {item.earlier && <p className="answered-frame">回答時の表示&emsp;{(currentFrame ?? item.earlier.startAtCurrent) ? '現在' : item.earlier.title}</p>}
+                    </div>}
+                    <div className="review-scene__explanation">
+                      {item.context && <p>{item.context}</p>}
+                      <p>あなたの答え {item.choices[choice]}（{label}）</p>
+                      {choice !== item.correctIndex && <p>正解 {item.choices[item.correctIndex]}</p>}
+                      {evidence && observed !== null && (
+                        <>
+                          <p>選んだ判断材料 {evidence.choices[observed]}</p>
+                          {observed !== evidence.correctIndex && <p>正しい判断材料 {evidence.choices[evidence.correctIndex]}</p>}
+                          <p>{evidence.feedback[observed]}</p>
+                        </>
+                      )}
+                      {item.choiceFeedback && <p>{item.choiceFeedback[choice]}</p>}
+                      <p><strong>{item.conclusion}</strong></p>
+                      <ul>{item.points.map(point => <li key={point}>{point}</li>)}</ul>
+                      <p className="reference-line">{item.formal}</p>
+                    </div>
                   </div>
-                </div>
-                {onReview && <div className="review-actions">
-                  <button type="button" className="button button--line" onClick={() => onReview([item], '第' + (index + 1) + '問の復習')}>
-                    この1問を解き直す
-                  </button>
-                  {!!related.length && <button type="button" className="button button--ink" onClick={() => onReview(related, '別の場面で判断')}>
-                    {related[0]?.comparison === 'restart'
-                      ? (related[0].events?.[0]?.flag === 'ap' ? '延期後' : '中止後') + 'の1分を比べる'
-                      : related[0]?.comparison ? '同じ現在図で比べる' : '別の場面で試す'}（{related.length}問）
-                  </button>}
-                </div>}
-              </details>
+                  {onReview && related.length > 0 && <div className="review-actions">
+                    <button type="button" className="button button--ink" onClick={() => onReview(related, '別の場面で判断', item.id)}>
+                      {related[0]?.comparison === 'restart'
+                        ? (related[0].events?.[0]?.flag === 'ap' ? '延期後' : '中止後') + 'の1分を比べる'
+                        : related[0]?.comparison ? '同じ現在図で比べる' : '別の場面で試す'}（{related.length}問）
+                    </button>
+                  </div>}
+                </details>
+                {onReview && <button type="button" className="button button--line retry-one"
+                  aria-label={`第${index + 1}問を解き直す`}
+                  onClick={() => onReview([item], '第' + (index + 1) + '問の復習', item.id)}>
+                  <span>この1問を</span>解き直す
+                </button>}
+              </div>
             )
           })}
         </section>

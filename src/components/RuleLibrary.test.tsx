@@ -25,7 +25,9 @@ describe('ルール解説', () => {
     changesSection.scrollIntoView = changesScroll
 
     fireEvent.click(screen.getByRole('button', { name: '初心者ガイドから読む' }))
+    expect(beginnerSection).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: '変更点だけを見る' }))
+    expect(changesSection).toHaveFocus()
 
     expect(beginnerScroll).toHaveBeenCalledOnce()
     expect(changesScroll).toHaveBeenCalledOnce()

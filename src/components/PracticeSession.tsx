@@ -383,7 +383,6 @@ function Round({
           <a href={RULESET.officialUrl} target="_blank" rel="noreferrer">World Sailing 公式規則</a>
           <a href={RULESET.jsafUrl} target="_blank" rel="noreferrer">JSAF 正誤表・規則情報</a>
         </nav>
-        <div className="practice-credit">Created by Dit-Lab,(Daiki ITO)</div>
       </section>
     )
   }
@@ -603,7 +602,6 @@ function Round({
           ) : null}
         </div>
       </div>
-      <div className="practice-credit">Created by Dit-Lab,(Daiki ITO)</div>
     </section>
   )
 }

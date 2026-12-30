@@ -58,7 +58,9 @@ interface RuleLibraryProps {
 
 export function RuleLibrary({ boatClass, onBoatClassChange, onPractice }: RuleLibraryProps) {
   const scrollTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView()
+    const section = document.getElementById(id)
+    section?.focus({ preventScroll: true })
+    section?.scrollIntoView()
   }
 
   return (

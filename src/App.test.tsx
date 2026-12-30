@@ -9,6 +9,25 @@ afterEach(() => {
   window.history.replaceState(null, '', '#/')
 })
 
+function expectSharedLayout() {
+  const logo = screen.getByAltText('Dit-Lab.')
+  const header = logo.closest('header')!
+  expect(header).toHaveClass('site-header')
+  const footer = screen.getByRole('contentinfo')
+  expect(logo.getAttribute('src')).toMatch(/\/dit-lab\.svg$/)
+  expect(logo.closest('a')).toHaveAttribute('href', 'https://dit-lab.jp/')
+  expect(document.querySelectorAll('[data-dit-logo]')).toHaveLength(1)
+  expect(document.querySelectorAll('[data-dit-theme-toggle]')).toHaveLength(1)
+  expect(within(header).getByRole('button', { name: 'ダークモード' })).toHaveAttribute('aria-pressed')
+  const credit = 'Created by Dit-Lab,(Daiki ITO)'
+  expect(screen.getAllByText(credit)).toHaveLength(2)
+  for (const area of [header, footer]) {
+    const link = within(area).getByRole('link', { name: credit })
+    expect(link).toHaveAttribute('href', 'https://dit-lab.jp/profile/')
+    expect(link).toHaveAttribute('data-dit-credit', area.localName)
+  }
+}
+
 it('部活チャレンジの解説を読み、同じ6問を未回答の状態から解き直せる', async () => {
   vi.stubGlobal('scrollTo', vi.fn())
   // The browser can deny access even before a storage method is called.
@@ -39,16 +58,21 @@ it('部活チャレンジの解説を読み、同じ6問を未回答の状態か
 it('時系列で5問を解き、推測した1問を同じ場面からやり直せる', async () => {
   vi.stubGlobal('scrollTo', vi.fn())
   render(<App />)
+  expectSharedLayout()
   fireEvent.click(screen.getByRole('button', { name: /スタート信号を練習/ }))
   await screen.findByLabelText('1問目、全5問')
+  expectSharedLayout()
   for (const [index, text] of [/クラス旗が揚がり/, /予告から1分/, /クラス旗だけ/, /音がありません/, /ライン付近/].entries()) {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(text)
     fireEvent.click(within(screen.getByRole('group', { name: '選択肢' })).getAllByRole('button')[0]!)
     fireEvent.click(screen.getByText('推測'))
+    if (index === 0) expectSharedLayout()
     fireEvent.click(screen.getByText(index === 4 ? '結果を見る' : '次の問題へ'))
   }
   expect(document.querySelector('.answer-review details[open]')).toBeNull()
+  expectSharedLayout()
   fireEvent.click(screen.getByRole('button', { name: '第4問を解き直す' }))
+  expectSharedLayout()
   expect(screen.getByLabelText('1問目、全1問')).toBeVisible()
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/音がありません/)
   expect(screen.queryByText('結果を見る')).toBeNull()
@@ -80,7 +104,9 @@ it('絞り込んだ安全信号だけを練習し、閉じると同じ一覧に�
   expect(screen.getByLabelText('1問目、全2問')).toBeVisible()
   expect(screen.getByRole('img', { name: /[YV]旗の図/ })).toBeVisible()
   fireEvent.click(screen.getByText('練習を閉じる'))
-  expect(await screen.findByRole('button', { name: /安全/, pressed: true })).toBeVisible()
+  const stage = await screen.findByRole('button', { name: /安全/, pressed: true })
+  expect(stage).toBeVisible()
+  expect(stage).toHaveFocus()
 })
 
 it('部活の判定を途中で開き直しても問題・順序・得点を守り、記録から次の答えが漏れない', async () => {
@@ -121,7 +147,7 @@ it('現在図に切り替えて再読込しても判断時の図が残り、振�
   const view = render(<App />)
   fireEvent.click(screen.getByRole('button', { name: /追い越しと回航を図で比べる/ }))
   fireEvent.click(await screen.findByRole('button', { name: /② 現在/ }))
-  const image = screen.getByRole('img').getAttribute('aria-label')
+  const image = screen.getByRole('img', { name: /問題の艇の位置関係/ }).getAttribute('aria-label')
   view.unmount()
   render(<App />)
   expect(screen.getByRole('button', { name: /② 現在/ })).toHaveAttribute('aria-pressed', 'true')

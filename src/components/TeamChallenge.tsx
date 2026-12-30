@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { getCourse, learningCourses } from '../data/courses'
 import {
   buildTeamChallengeUrl,
@@ -7,6 +7,8 @@ import {
   parseTeamChallengeCode,
   type TeamChallengeData,
 } from '../domain/teamChallenge'
+
+const invalidCode = 'コードを確認してください。例：MR-ABC234'
 
 interface TeamChallengeProps {
   initialCode?: string | null
@@ -29,8 +31,9 @@ export function TeamChallenge({
   )
   const [challenge, setChallenge] = useState<TeamChallengeData | null>(initialChallenge)
   const [joinCode, setJoinCode] = useState(initialCode ?? '')
+  const codeInput = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState(
-    initialCode && !initialChallenge ? 'コードを確認してください。例：MR-ABC234' : '',
+    initialCode && !initialChallenge ? invalidCode : '',
   )
 
   const course = challenge ? getCourse(challenge.courseId) : null
@@ -54,7 +57,8 @@ export function TeamChallenge({
   const joinChallenge = () => {
     const nextChallenge = parseTeamChallengeCode(joinCode)
     if (!nextChallenge) {
-      setStatus('コードを確認してください。例：MR-ABC234')
+      setStatus(invalidCode)
+      codeInput.current?.focus()
       return
     }
     setChallenge(nextChallenge)
@@ -142,6 +146,8 @@ export function TeamChallenge({
               <label htmlFor="challenge-code-input">共通コード（例&emsp;MR-ABC234）</label>
               <input
                 id="challenge-code-input"
+                ref={codeInput}
+                aria-invalid={status === invalidCode}
                 type="text"
                 value={joinCode}
                 inputMode="text"

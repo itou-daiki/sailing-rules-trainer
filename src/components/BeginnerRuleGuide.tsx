@@ -90,7 +90,7 @@ export function BeginnerRuleGuide({
   const boatSpec = BOAT_CLASS_SPECS[boatClass]
 
   return (
-    <section className="beginner-guide" id="beginner-guide" aria-labelledby="beginner-title">
+    <section className="beginner-guide" id="beginner-guide" tabIndex={-1} aria-labelledby="beginner-title">
       <header className="beginner-guide__header">
         <div>
           <p className="eyebrow">FIRST TIME / 3 CHECKS</p>

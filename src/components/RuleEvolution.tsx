@@ -7,7 +7,7 @@ import {
 
 export function RuleEvolution() {
   return (
-    <section className="revision-dossier" id="rule-changes" aria-labelledby="revision-title">
+    <section className="revision-dossier" id="rule-changes" tabIndex={-1} aria-labelledby="revision-title">
       <header className="revision-dossier__header">
         <div>
           <p className="eyebrow">FOR RETURNING SAILORS / 2025–2028</p>

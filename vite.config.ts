@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['dit-lab.png', 'app-icon.svg', 'app-icon-192.png', 'app-icon-512.png'],
+      includeAssets: ['dit-lab.svg', 'app-icon.svg', 'app-icon-192.png', 'app-icon-512.png'],
       manifest: {
         name: 'セーリング・ルール練習帳',
         short_name: 'ルール練習帳',

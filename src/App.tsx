@@ -138,6 +138,14 @@ const loadInitialBoatClass = (): BoatClass => {
   }
 }
 
+function Credit({ placement }: { placement: 'header' | 'footer' }) {
+  return (
+    <a data-dit-credit={placement} href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">
+      Created by Dit-Lab,(Daiki ITO)
+    </a>
+  )
+}
+
 export default function App() {
   const [page, setPage] = useState<Page>(pageFromHash)
   const [teamCode, setTeamCode] = useState(() => teamChallengeCodeFromHash(window.location.hash))
@@ -317,19 +325,19 @@ export default function App() {
         本文へ移動
       </a>
       <header className={page === 'practice' ? 'site-header is-training' : 'site-header'}>
-        <a className="dit-lab" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）">
-          <img src={`${import.meta.env.BASE_URL}dit-lab.png`} alt="" />
+        <a data-dit-logo="" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer">
+          <img src={`${import.meta.env.BASE_URL}dit-lab.svg`} alt="Dit-Lab." />
         </a>
-        {page === 'practice' ? <div className="brand"><strong>セーリング・ルール練習帳</strong></div> : <>
-          <button className="brand" type="button" onClick={() => navigate('home')}>
-            <span>
+        <div className="brand">
+          {page === 'practice' ? <strong>セーリング・ルール練習帳</strong> : (
+            <button type="button" onClick={() => navigate('home')}>
               <strong>セーリング・ルール練習帳</strong>
-              <span className="brand__meta">
-                <small className="brand__edition">{RULESET.edition}</small>
-              </span>
-            </span>
-          </button>
-          <nav className="desktop-nav" aria-label="メイン">
+            </button>
+          )}
+          <Credit placement="header" />
+        </div>
+        {page !== 'practice' && (
+          <nav className="main-nav" aria-label="メイン">
             {navItems.map((item) => (
               <button
                 type="button"
@@ -343,10 +351,11 @@ export default function App() {
               </button>
             ))}
           </nav>
-        </>}
+        )}
+        <button type="button" data-dit-theme-toggle="" aria-label="ダークモード" aria-pressed="false" />
       </header>
 
-      <main id="main-content" tabIndex={-1} className={page === 'practice' ? 'main main--practice' : 'main'}>
+      <main id="main-content" tabIndex={-1} className="main">
         {saveFailed && <p className="save-warning" role="status">端末に保存できません。学習記録はこの画面を閉じるまで有効です。</p>}
         {page === 'home' ? (
           <HomePage
@@ -431,48 +440,22 @@ export default function App() {
         ) : null}
       </main>
 
-      {page !== 'practice' ? (
-        <>
-          <footer className="site-footer">
-            <p>
-              このサイトは非公式の学習補助です。判断に迷う場合は、帆走指示書と公式規則を確認してください。
-            </p>
+      <footer className="site-footer">
+        <Credit placement="footer" />
+        {page !== 'practice' && (
+          <>
+            <p>このサイトは非公式の学習補助です。判断に迷う場合は、帆走指示書と公式規則を確認してください。</p>
             <div>
-              <a href={RULESET.officialUrl} target="_blank" rel="noreferrer">
-                World Sailing 公式規則
-              </a>
-              <a href={RULESET.jsafUrl} target="_blank" rel="noreferrer">
-                JSAF 正誤表・規則情報
-              </a>
-              <a
-                href="https://github.com/itou-daiki/sailing-rules-trainer/issues/new"
-                target="_blank"
-                rel="noreferrer"
-              >
+              <a href={RULESET.officialUrl} target="_blank" rel="noreferrer">World Sailing 公式規則</a>
+              <a href={RULESET.jsafUrl} target="_blank" rel="noreferrer">JSAF 正誤表・規則情報</a>
+              <a href="https://github.com/itou-daiki/sailing-rules-trainer/issues/new" target="_blank" rel="noreferrer">
                 問題の改善を提案
               </a>
-              <span>Created by Dit-Lab,(Daiki ITO)</span>
-              <span>
-                内容確認：{RULESET.currentThrough}／{RULESET.checkedAt}
-              </span>
             </div>
-          </footer>
-          <nav className="bottom-nav" aria-label="メイン">
-            {navItems.map((item) => (
-              <button
-                type="button"
-                key={item.id}
-                className={page === item.id ? 'is-active' : ''}
-                aria-current={page === item.id ? 'page' : undefined}
-                onClick={() => navigate(item.id)}
-              >
-                <TrainingIcon name={item.id} />
-                {item.label}
-              </button>
-            ))}
-          </nav>
-        </>
-      ) : null}
+            <small>{RULESET.edition}&emsp;内容確認：{RULESET.currentThrough}／{RULESET.checkedAt}</small>
+          </>
+        )}
+      </footer>
     </div>
   )
 }

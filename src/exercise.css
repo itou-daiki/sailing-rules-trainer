@@ -50,7 +50,7 @@
   border: 1px solid var(--dit-line);
   border-radius: 6px 0 0 6px;
   color: var(--dit-muted);
-  background: white;
+  background: var(--dit-paper);
 }
 .frame-control button + button { border-radius: 0 6px 6px 0; }
 .frame-control [aria-pressed=true] {
@@ -116,7 +116,7 @@
   padding: 10px 14px;
   border: 1px solid var(--dit-border);
   border-radius: var(--dit-radius);
-  background: white;
+  background: var(--dit-paper);
   text-align: left;
   line-height: 1.45;
   color: var(--dit-ink);
@@ -133,7 +133,7 @@
 }
 .question-work [role=group] button.is-selected::before {
   border: 5px solid var(--dit-blue);
-  background: white;
+  background: var(--dit-paper);
 }
 .question-work [role=group] button:enabled:not(.is-selected):hover, .confidence-check button:hover { background: var(--dit-ground); }
 .question-work [role=group] button.is-selected {
@@ -169,7 +169,6 @@
 .feedback-row small { display: block; font-size: 14px; color: var(--dit-muted); }
 .feedback-row ul { padding-left: 1.2em; }
 .feedback-sheet .button { margin-top: 12px; width: 100%; }
-.practice-credit { font-size: 14px; margin: 24px 0; color: var(--dit-muted); }
 
 /* Results and replays */
 .session-result { padding-block: 24px; }

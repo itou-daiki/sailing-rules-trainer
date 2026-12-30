@@ -75,7 +75,7 @@ describe('PracticeSession', () => {
       />,
     )
 
-    expect(screen.getByText('Created by Dit-Lab,(Daiki ITO)')).toBeInTheDocument()
+    expect(screen.queryByText('Created by Dit-Lab,(Daiki ITO)')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: /個別リコール/ }))
     fireEvent.click(screen.getByRole('button', { name: /自信あり/ }))

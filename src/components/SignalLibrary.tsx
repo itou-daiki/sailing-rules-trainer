@@ -64,11 +64,11 @@ const SignalRows = ({ signals }: { signals: RaceSignal[] }) => (
   </>
 )
 
-export function SignalLibrary({ onPractice, initialStage = 'すべて' }: {
+export function SignalLibrary({ onPractice, initialStage }: {
   onPractice: (stage: (typeof stages)[number]) => void
   initialStage?: (typeof stages)[number]
 }) {
-  const [stage, setStage] = useState(initialStage)
+  const [stage, setStage] = useState(initialStage ?? 'すべて')
   const visibleSignals =
     stage === 'すべて' ? allSignals : allSignals.filter((signal) => signal.stage === stage)
   const visibleIds = new Set(visibleSignals.map((signal) => signal.id))
@@ -106,6 +106,7 @@ export function SignalLibrary({ onPractice, initialStage = 'すべて' }: {
           <button
             type="button"
             key={item}
+            autoFocus={initialStage !== undefined && item === initialStage}
             className={item === stage ? 'filter-strip__button is-active' : 'filter-strip__button'}
             aria-pressed={item === stage}
             onClick={() => setStage(item)}

@@ -1,6 +1,9 @@
 /* Dit-Lab.  Shared controls and type for classroom and field tools. */
 :root {
   --dit-ink: #142944;
+  --dit-action: #075bb8;
+  --dit-action-hover: #07468d;
+  --dit-panel: #142944;
   --dit-blue: #075bb8;
   --dit-deep: #07468d;
   --dit-muted: #496079;
@@ -16,6 +19,25 @@
   --dit-radius: 6px;
   --dit-gutter: clamp(16px, 3vw, 32px);
 }
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --dit-paper: #101e2e;
+    --dit-ground: #182d43;
+    --dit-panel: #1b354e;
+    --dit-ink: #edf5ff;
+    --dit-blue: #90c9ff;
+    --dit-deep: #d3eaff;
+    --dit-action: #1469be;
+    --dit-action-hover: #0c57a5;
+    --dit-muted: #b7cce1;
+    --dit-line: #415d78;
+    --dit-border: #7e9ebd;
+    --dit-selected: #20466b;
+    --dit-focus: #ffdc79;
+    --dit-accent: #ffb781;
+  }
+}
 :where(.dit-action) {
   display: inline-flex;
   justify-content: center;
@@ -25,13 +47,13 @@
   padding: .55em 1em;
   border: 1px solid var(--dit-blue);
   border-radius: var(--dit-radius);
-  background: var(--dit-blue);
+  background: var(--dit-action);
   color: white;
   font: 700 1rem/1.4 var(--dit-ui);
   text-decoration: none;
   cursor: pointer;
 }
-:where(.dit-action:hover:not(:disabled)) { background: var(--dit-deep); }
+:where(.dit-action:hover:not(:disabled)) { background: var(--dit-action-hover); }
 :where(.dit-action:disabled) { color: var(--dit-muted); background: var(--dit-ground); border-color: var(--dit-line); cursor: default; }
 :where(.dit-numbers) { font-variant-numeric: tabular-nums lining-nums; }
 :where(a,button,select,input,textarea,summary,[tabindex]):focus-visible {
